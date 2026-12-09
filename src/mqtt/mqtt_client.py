@@ -105,18 +105,19 @@ class MQTTClient:
             logger.error("Subscribe error: %s", exc)
             return False
 
-    def publish(self, topic: str, payload: str) -> bool:
+    def publish(self, topic: str, payload: str, retain: bool = False) -> bool:
         """Publish a JSON payload to an MQTT topic.
 
         Args:
             topic: MQTT topic string.
             payload: JSON-encoded string to publish.
+            retain: Ask the broker to retain the message for late subscribers.
 
         Returns:
             True if publish succeeded, False otherwise.
         """
         try:
-            result = self._client.publish(topic, payload, qos=1)
+            result = self._client.publish(topic, payload, qos=1, retain=retain)
             if result.rc == mqtt.MQTT_ERR_SUCCESS:
                 logger.debug("Published to %s", topic)
                 return True

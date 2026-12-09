@@ -11,6 +11,8 @@ class Config:
     MQTT_PORT: int = int(os.getenv("MQTT_PORT", "1883"))
     MQTT_TOPIC_VITALS: str = os.getenv("MQTT_TOPIC_VITALS", "medtech/vitals/latest")
     MQTT_TOPIC_PREDICTIONS: str = os.getenv("MQTT_TOPIC_PREDICTIONS", "medtech/predictions/sepsis")
+    # Retained model health status; single writer = edge-analytics.
+    MQTT_TOPIC_STATUS: str = os.getenv("MQTT_TOPIC_STATUS", "medtech/predictions/status")
     MQTT_QOS: int = int(os.getenv("MQTT_QOS", "1"))
 
     # Contract schema

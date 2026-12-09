@@ -154,6 +154,21 @@ def main():
     buffer = VitalBuffer(size=Config.BUFFER_SIZE)
     scorer = SepsisScorer(model)
     mqtt_client = MQTTClient(args.mqtt_broker, args.mqtt_port, client_id="medtech-edge")
+    last_status: dict = {"value": None}
+
+    def publish_status(status: str) -> None:
+        """Publish retained model status on change (ok | degraded)."""
+        if last_status["value"] == status:
+            return
+        payload = json.dumps(
+            {
+                "status": status,
+                "model_path": args.model_path,
+                "timestamp_ms": int(time.time() * 1000),
+            }
+        )
+        if mqtt_client.publish(Config.MQTT_TOPIC_STATUS, payload, retain=True):
+            last_status["value"] = status
 
     def on_vital_message(payload_str: str) -> None:
         """Handle incoming vital sign message."""
@@ -163,6 +178,14 @@ def main():
             logger.debug("Parsed vital data: %s", vital)
             buffer.add_vital(vital)
             result = scorer.score(buffer)
+            if scorer.degraded:
+                # Fail safe: never publish a placeholder risk score as a real prediction.
+                publish_status("degraded")
+                logger.error(
+                    "Prediction suppressed: scorer degraded (model unavailable or inference failed)"
+                )
+                return
+            publish_status("ok")
             # Enrich prediction with traceability fields from the v2 payload
             result["patient_id"] = vital.get("patient_id", "unknown")
             result["vitals_version"] = vital.get("version", "2.0")

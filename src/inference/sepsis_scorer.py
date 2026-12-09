@@ -106,6 +106,7 @@ class SepsisScorer:
             model: A TFLiteModel instance (may or may not be loaded).
         """
         self._model = model
+        self.degraded = False
 
     def score(self, vital_buffer: "VitalBuffer") -> dict:
         """Run the full inference pipeline and return a risk assessment.
@@ -117,6 +118,11 @@ class SepsisScorer:
             Dict with keys: risk_score, risk_level, confidence, timestamp_ms,
             features_used, model_latency_ms.
         """
+        self.degraded = True
+        if not self._model.is_loaded():
+            logger.error("Model not loaded, returning default risk (degraded)")
+            return self._default_result()
+
         if not vital_buffer.get_history():
             logger.warning("Vital buffer is empty, returning default risk")
             return self._default_result()
@@ -138,6 +144,7 @@ class SepsisScorer:
 
             risk_score = float(raw_score) * 100.0
             risk_level = _classify_risk(risk_score)
+            self.degraded = False
 
             return {
                 "risk_score": round(risk_score, 2),

@@ -10,6 +10,43 @@ from src.utils.logger import get_logger
 logger = get_logger(__name__)
 
 
+def _interpreter_class() -> Any:
+    """Return the TFLite Interpreter class.
+
+    Prefers ``tflite_runtime`` (the only runtime installed on the Yocto image via
+    python3-tensorflow-lite); falls back to full TensorFlow for dev and CI hosts.
+    """
+    try:
+        from tflite_runtime.interpreter import Interpreter  # type: ignore[import-not-found]
+
+        return Interpreter
+    except ImportError:
+        import tensorflow as tf
+
+        return tf.lite.Interpreter
+
+
+def _quantize(features: np.ndarray, detail: Dict[str, Any]) -> np.ndarray:
+    """Convert float features to the interpreter's input dtype (int8 models use scale/zero-point)."""
+    dtype = detail["dtype"]
+    if dtype == np.float32:
+        return features.astype(np.float32)
+    scale, zero_point = detail["quantization"]
+    info = np.iinfo(dtype)
+    quantized = np.round(features / scale + zero_point)
+    result: np.ndarray = np.clip(quantized, info.min, info.max).astype(dtype)
+    return result
+
+
+def _dequantize(output: np.ndarray, detail: Dict[str, Any]) -> np.ndarray:
+    """Convert interpreter output back to float."""
+    if detail["dtype"] == np.float32:
+        return output.astype(np.float32)
+    scale, zero_point = detail["quantization"]
+    result: np.ndarray = (output.astype(np.float32) - zero_point) * scale
+    return result
+
+
 class TFLiteModel:
     """TensorFlow Lite model inference wrapper."""
 
@@ -33,9 +70,7 @@ class TFLiteModel:
             True if model loaded successfully, False otherwise.
         """
         try:
-            import tensorflow as tf
-
-            self._interpreter = tf.lite.Interpreter(model_path=self._model_path)
+            self._interpreter = _interpreter_class()(model_path=self._model_path)
             self._interpreter.allocate_tensors()
             self._input_details = self._interpreter.get_input_details()
             self._output_details = self._interpreter.get_output_details()
@@ -83,16 +118,18 @@ class TFLiteModel:
             start = time.time()
             self._interpreter.set_tensor(
                 self._input_details[0]["index"],
-                features.astype(np.float32),
+                _quantize(features, self._input_details[0]),
             )
             self._interpreter.invoke()
-            output = self._interpreter.get_tensor(self._output_details[0]["index"])
+            output = _dequantize(
+                self._interpreter.get_tensor(self._output_details[0]["index"]),
+                self._output_details[0],
+            )
             latency_ms = (time.time() - start) * 1000
             logger.debug("Inference latency: %.1f ms", latency_ms)
             return float(output.flatten()[0])
         except Exception as exc:
-            logger.error("Inference failed: %s", exc)
-            return 0.5
+            raise RuntimeError(f"Inference failed: {exc}") from exc
 
     def get_input_shape(self) -> tuple:
         """Return expected input shape."""
