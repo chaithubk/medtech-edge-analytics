@@ -155,3 +155,32 @@ class TestSepsisScorer:
         result = scorer.score(buf)
         assert result["risk_score"] == 50.0
         assert result["risk_level"] == "MODERATE"
+
+
+class TestDegradedState:
+    def test_model_not_loaded_is_degraded(self):
+        model = _mock_model(0.9)
+        model.is_loaded.return_value = False
+        scorer = SepsisScorer(model)
+        buf = VitalBuffer(size=60)
+        _fill_buffer(buf, _make_vital(80, 120, 80, 98, 37.0))
+        scorer.score(buf)
+        assert scorer.degraded is True
+        model.infer.assert_not_called()
+
+    def test_inference_error_is_degraded(self):
+        model = _mock_model(0.9)
+        model.infer.side_effect = RuntimeError("Inference failed")
+        scorer = SepsisScorer(model)
+        buf = VitalBuffer(size=60)
+        _fill_buffer(buf, _make_vital(80, 120, 80, 98, 37.0))
+        scorer.score(buf)
+        assert scorer.degraded is True
+
+    def test_successful_score_not_degraded(self):
+        scorer = SepsisScorer(_mock_model(0.9))
+        buf = VitalBuffer(size=60)
+        _fill_buffer(buf, _make_vital(80, 120, 80, 98, 37.0))
+        result = scorer.score(buf)
+        assert scorer.degraded is False
+        assert result["risk_level"] == "HIGH"

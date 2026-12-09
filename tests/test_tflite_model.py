@@ -65,3 +65,27 @@ class TestTFLiteModel:
         features = np.zeros((1, 20), dtype=np.float32)
         result = model.infer(features)
         assert result == 0.5
+
+
+class TestRuntimeSelection:
+    def test_prefers_tflite_runtime(self, monkeypatch):
+        import sys
+        import types
+
+        from src.inference import tflite_model
+
+        sentinel = object()
+        fake_interp = types.ModuleType("tflite_runtime.interpreter")
+        fake_interp.Interpreter = sentinel  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "tflite_runtime", types.ModuleType("tflite_runtime"))
+        monkeypatch.setitem(sys.modules, "tflite_runtime.interpreter", fake_interp)
+        assert tflite_model._interpreter_class() is sentinel
+
+    def test_int8_quantize_roundtrip(self):
+        from src.inference.tflite_model import _dequantize, _quantize
+
+        detail = {"dtype": np.int8, "quantization": (0.5, -10)}
+        q = _quantize(np.array([[1.0, 1000.0, -1000.0]], dtype=np.float32), detail)
+        assert q.dtype == np.int8
+        assert q.tolist() == [[-8, 127, -128]]
+        assert _dequantize(np.array([[-8]], dtype=np.int8), detail).tolist() == [[1.0]]
