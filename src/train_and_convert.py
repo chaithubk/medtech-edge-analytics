@@ -6,6 +6,8 @@ Trains a compact Keras model on scaled vital signs data and exports
 as fully integer-quantized TFLite binary for i.MX 8 NPU delegation.
 """
 
+import shutil
+import sys
 from pathlib import Path
 from typing import Iterator, Tuple, cast
 
@@ -16,11 +18,20 @@ from numpy.typing import NDArray
 from sklearn.utils.class_weight import compute_class_weight
 from tensorflow import keras
 
+# Run as `python src/train_and_convert.py`: make the repo root importable so the
+# trainer shares the runtime's normalization instead of duplicating constants.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from src.inference.sepsis_scorer import SepsisScorer  # noqa: E402
+
 PROCESSED_DIR = Path("data/processed")
 MODEL_DIR = Path("models")
 DATASET_PATH = PROCESSED_DIR / "dataset.csv"
 SCALER_PATH = PROCESSED_DIR / "scaler.pkl"
 TFLITE_OUTPUT_PATH = MODEL_DIR / "imx8-compatible-sepsis.tflite"
+# Paths consumers load today: docker-compose and the device-os recipe
+# (sepsis_model.tflite) and the device-os QEMU env (sepsis_model_qemu.tflite).
+TFLITE_ALIAS_PATHS = (MODEL_DIR / "sepsis_model.tflite", MODEL_DIR / "sepsis_model_qemu.tflite")
+RUNTIME_FEATURE_COUNT = 20
 
 REPRESENTATIVE_DATASET_SIZE = 100
 BATCH_SIZE = 32
@@ -192,8 +203,6 @@ def load_dataset() -> Tuple[pd.DataFrame, object, object]:  # type: ignore
         ]
         feature_cols = [col for col in feature_cols if col in df.columns]
 
-        from typing import cast
-
         X = df[feature_cols].values.astype(np.float32)
         y = (
             df["sepsis"].values.astype(np.int32)
@@ -358,6 +367,16 @@ def main():
 
     print(f"Target distribution: {y_bincount}")
 
+    if X.shape[1] != RUNTIME_FEATURE_COUNT:
+        raise ValueError(
+            f"FATAL: dataset produced {X.shape[1]} features; the runtime feeds "
+            f"{RUNTIME_FEATURE_COUNT} (VitalBuffer.get_all_features). Ensure the processed "
+            "dataset has patient_id and timestamp columns."
+        )
+
+    # Train and calibrate on exactly what the runtime feeds the interpreter.
+    X = SepsisScorer._normalize(X).astype(np.float32)
+
     unique_classes = np.unique(y.astype(int))
     if len(unique_classes) < 2:
         raise ValueError(
@@ -407,6 +426,13 @@ def main():
     print(f"  Output dtype: {output_details[0]['dtype'].__name__}")
     print(f"  Input quantization: {input_details[0].get('quantization', {})}")
     print(f"  Output quantization: {output_details[0].get('quantization', {})}")
+
+    if tuple(input_details[0]["shape"]) != (1, RUNTIME_FEATURE_COUNT):
+        raise ValueError(f"FATAL: exported model input shape {input_details[0]['shape']}")
+
+    for alias in TFLITE_ALIAS_PATHS:
+        shutil.copyfile(TFLITE_OUTPUT_PATH, alias)
+        print(f"  Copied to {alias}")
 
     print("\nPipeline complete!")
 
