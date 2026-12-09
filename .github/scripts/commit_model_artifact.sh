@@ -2,6 +2,8 @@
 set -euo pipefail
 
 MODEL_PATH="models/imx8-compatible-sepsis.tflite"
+# Consumer paths written by train_and_convert.py; keep them in step with MODEL_PATH.
+ALIAS_PATHS=(models/sepsis_model.tflite models/sepsis_model_qemu.tflite)
 
 write_output() {
   local key="$1"
@@ -16,7 +18,7 @@ if git diff --quiet "$MODEL_PATH"; then
   write_output "changed" "false"
 else
   echo "Model changed, committing..."
-  git add "$MODEL_PATH"
+  git add "$MODEL_PATH" "${ALIAS_PATHS[@]}"
 
   run_id="${GITHUB_RUN_ID:-local}"
   event_name="${GITHUB_EVENT_NAME:-manual}"

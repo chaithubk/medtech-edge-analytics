@@ -12,7 +12,8 @@ Sample data location: data/physionet_sample/training_setA/
 - Format: Pipe-separated values (PSV) with realistic vital signs
 - Generated via: scripts/generate_sample_data.py
 
-Output: data/processed/dataset.csv (merged with Synthea if available)
+Output: data/processed/dataset.csv, one row per patient time step
+(patient_id, timestamp), merged with Synthea snapshot rows if available
 """
 
 import sys
@@ -82,30 +83,34 @@ def process_sample_data():
             if df.empty:
                 continue
 
-            # Extract median values from time series
-            record = {
-                "hr": df["HR"].median(),
-                "bp_sys": df["SBP"].median(),
-                "bp_dia": df["DBP"].median(),
-                "o2_sat": df["O2Sat"].median(),
-                "temperature": df["Temp"].median(),
-                "respiratory_rate": df["Resp"].median(),
-                "wbc": df["WBC"].median(),
-                "lactate": df["Lactate"].median(),
-                "creatinine": df["Creatinine"].median(),
-            }
+            # Keep the full time series: one row per monitoring step, keyed by
+            # patient_id + timestamp, so train_and_convert.load_dataset() can
+            # compute the same rolling-window features VitalBuffer produces at
+            # runtime. Per-patient medians collapse the series and force the
+            # legacy 11-feature snapshot path, which the runtime cannot feed.
+            patient_rows = []
+            for step, row in enumerate(df.itertuples(index=False)):
+                record = {
+                    "patient_id": filepath.stem,
+                    "timestamp": step,
+                    "hr": row.HR,
+                    "bp_sys": row.SBP,
+                    "bp_dia": row.DBP,
+                    "o2_sat": row.O2Sat,
+                    "temperature": row.Temp,
+                    "respiratory_rate": row.Resp,
+                    "wbc": row.WBC,
+                    "lactate": row.Lactate,
+                    "creatinine": row.Creatinine,
+                    "sepsis": int(row.SepsisLabel),
+                }
+                record["sirs_score"] = compute_sirs(record)
+                record["qsofa_score"] = compute_qsofa(record)
+                patient_rows.append(record)
 
-            # Check for sepsis (if ANY SepsisLabel==1 in time series, patient is positive)
-            has_sepsis = 1 if (df["SepsisLabel"] == 1).any() else 0
-            record["sepsis"] = has_sepsis
+            records.extend(patient_rows)
 
-            # Compute clinical scores
-            record["sirs_score"] = compute_sirs(record)
-            record["qsofa_score"] = compute_qsofa(record)
-
-            records.append(record)
-
-            if has_sepsis:
+            if (df["SepsisLabel"] == 1).any():
                 sepsis_positive += 1
             else:
                 sepsis_negative += 1
@@ -120,10 +125,10 @@ def process_sample_data():
 
     df_sample = pd.DataFrame(records)
 
-    print(f"✓ Extracted {len(records)} patient records")
-    print(f"  Sepsis positive: {sepsis_positive}")
-    print(f"  Sepsis negative: {sepsis_negative}")
-    print(f"  Prevalence: {sepsis_positive/len(records)*100:.1f}%")
+    patients = sepsis_positive + sepsis_negative
+    print(f"✓ Extracted {len(records)} time steps from {patients} patients")
+    print(f"  Sepsis positive patients: {sepsis_positive}")
+    print(f"  Sepsis negative patients: {sepsis_negative}")
 
     return df_sample
 
@@ -140,6 +145,19 @@ def merge_with_synthea(df_sample):
     try:
         df_synthea = pd.read_csv(synthea_path)
         print(f"Merging with existing Synthea data ({len(df_synthea)} records)...")
+
+        # flatten_fhir.py emits one StandardScaled snapshot row per patient with
+        # no patient_id/timestamp. Those rows cannot form rolling windows and are
+        # in z-score units, not the physical units the runtime sees, so mixing
+        # them in would teach the model that all-zero vitals are healthy.
+        if not {"patient_id", "timestamp"}.issubset(df_synthea.columns):
+            print(
+                "Skipping Synthea merge: snapshot rows (no patient_id/timestamp) "
+                "cannot feed the 20-feature rolling-window model."
+            )
+            return df_sample
+        # Drop rows from a previous run of this script so reruns stay idempotent.
+        df_synthea = df_synthea[~df_synthea["patient_id"].isin(set(df_sample["patient_id"]))]
 
         # Ensure same columns
         for col in df_sample.columns:
@@ -197,9 +215,9 @@ def main():
     negative_count = len(df_final) - positive_count
 
     print("Final Dataset Statistics:")
-    print(f"  Total patients: {len(df_final)}")
-    print(f"  Sepsis positive: {positive_count}")
-    print(f"  Sepsis negative: {negative_count}")
+    print(f"  Total rows: {len(df_final)} ({df_final['patient_id'].nunique()} patients)")
+    print(f"  Sepsis positive rows: {positive_count}")
+    print(f"  Sepsis negative rows: {negative_count}")
     print(f"  Prevalence: {positive_count/len(df_final)*100:.1f}%")
     print()
     print("=" * 70)

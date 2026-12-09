@@ -7,7 +7,10 @@ inference service and Yocto images.
 
 - `imx8-compatible-sepsis.tflite`
 
-This is the only production model artifact path used in this repository.
+`train_and_convert.py` also writes byte-identical copies to the paths consumers
+load today: `sepsis_model.tflite` (docker-compose, device-os recipe) and
+`sepsis_model_qemu.tflite` (device-os QEMU env). Collapse these to one path once
+the consumers are updated.
 
 ## Lifecycle
 
@@ -24,7 +27,9 @@ See `docs/YOCTO_INTEGRATION.md` for recipe example and pinning guidance.
 
 ## Model Interface
 
-- Input shape: `(1, 20)`
+- Input shape: `(1, 20)` int8, the `VitalBuffer.get_all_features()` vector after
+  `SepsisScorer._normalize()`; `tests/test_model_runtime_contract.py` fails the
+  build if any model in this directory takes a different shape
 - Output shape: `(1, 1)`
 - Output semantics: risk probability-like score in `[0, 1]`
 
