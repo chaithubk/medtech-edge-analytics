@@ -200,7 +200,7 @@ def main():
     numeric_cols = df_final.select_dtypes(include=["float64", "int64"]).columns
     for col in numeric_cols:
         if df_final[col].isna().any():
-            df_final[col].fillna(df_final[col].median(), inplace=True)
+            df_final[col] = df_final[col].fillna(df_final[col].median())
 
     # Export
     output_path = Path("data/processed/dataset.csv")
