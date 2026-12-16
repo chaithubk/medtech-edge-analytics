@@ -135,6 +135,8 @@ jobs:
           - Pinned to tag ${TAG} (commit ${COMMIT})
           - Compatibility class: ${COMPAT}
           - Updated contracts/VITALS_CONTRACT_VERSION.txt to ${TAG}"
+          # Refresh the lease so a branch left by an earlier failed run is replaced.
+          git fetch origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}" 2>/dev/null || true
           git push --force-with-lease origin "${BRANCH}"
 
           # Build the merge-policy note based on compatibility class
