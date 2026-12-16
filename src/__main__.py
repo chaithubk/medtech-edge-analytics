@@ -10,7 +10,7 @@ import time
 from src.inference.sepsis_scorer import SepsisScorer
 from src.inference.tflite_model import TFLiteModel
 from src.inference.vital_buffer import VitalBuffer
-from src.mqtt import mqtt_payload
+from src.mqtt import mqtt_payload, prediction_contract
 from src.mqtt.mqtt_client import MQTTClient
 from src.utils.config import Config
 from src.utils.logger import setup_logger
@@ -141,6 +141,14 @@ def main():
         logger.error("FATAL: %s", exc)
         sys.exit(1)
 
+    # Outbound payloads are validated against the pinned prediction contract.
+    try:
+        prediction_dir = prediction_contract.load()
+        logger.info("Prediction contract schemas loaded from: %s", prediction_dir)
+    except FileNotFoundError as exc:
+        logger.error("FATAL: %s", exc)
+        sys.exit(1)
+
     # Load TFLite model
     model = TFLiteModel(args.model_path)
     if not model.load():
@@ -160,13 +168,7 @@ def main():
         """Publish retained model status on change (ok | degraded)."""
         if last_status["value"] == status:
             return
-        payload = json.dumps(
-            {
-                "status": status,
-                "model_path": args.model_path,
-                "timestamp_ms": int(time.time() * 1000),
-            }
-        )
+        payload = prediction_contract.build_status(status, args.model_path, int(time.time() * 1000))
         if mqtt_client.publish(Config.MQTT_TOPIC_STATUS, payload, retain=True):
             last_status["value"] = status
 
@@ -185,12 +187,13 @@ def main():
                     "Prediction suppressed: scorer degraded (model unavailable or inference failed)"
                 )
                 return
+            try:
+                prediction_json = prediction_contract.build_prediction(result, vital)
+            except prediction_contract.PredictionContractError as exc:
+                publish_status("degraded")
+                logger.error("Prediction suppressed: %s", exc)
+                return
             publish_status("ok")
-            # Enrich prediction with traceability fields from the v2 payload
-            result["patient_id"] = vital.get("patient_id", "unknown")
-            result["vitals_version"] = vital.get("version", "2.0")
-            result["vitals_timestamp"] = vital.get("timestamp")
-            prediction_json = mqtt_payload.serialize_prediction(result)
             mqtt_client.publish(Config.MQTT_TOPIC_PREDICTIONS, prediction_json)
             logger.info(
                 "Prediction: risk=%.1f%% (%s) latency=%.1fms",

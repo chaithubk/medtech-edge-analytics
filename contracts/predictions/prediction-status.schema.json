@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/chaithubk/medtech-telemetry-contract/schemas/predictions/prediction-status.schema.json",
+  "title": "MedTech Prediction Service Status Payload",
+  "description": "Canonical payload on MQTT topic medtech/predictions/status. Single writer: medtech-edge-analytics. Published retained, on change. While status is degraded no predictions are published; consumers must show predictions as unavailable rather than reuse the last value.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "status", "model_path", "timestamp_ms"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Contract version (SemVer) the publisher produced this payload against."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ok", "degraded"],
+      "description": "ok: predictions are being published. degraded: model unavailable or inference failing; predictions are suppressed."
+    },
+    "model_path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Path of the model file the service loaded or attempted to load."
+    },
+    "timestamp_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Time of the status change, Unix epoch milliseconds (UTC)."
+    }
+  }
+}
