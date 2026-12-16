@@ -133,7 +133,5 @@ references:
   - "Changelog: CHANGELOG.md"
   - "Contract Lifecycle: docs/contract-lifecycle.md"
   - "JSON Schema Spec: https://json-schema.org/draft-07/"
-
-pinned_tag: v2.1.1
-
-pinned_commit: "7f71ce41544b56d70ca4c94971730cfce1331e71"
+pinned_commit: "3d09bd975200d37dc6a10204fbe0df595ca0817e"
+pinned_tag: v2.2.1
