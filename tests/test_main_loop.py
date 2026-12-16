@@ -61,6 +61,7 @@ def test_degraded_model_suppresses_prediction_and_reports_status(run_main):
     assert _published(mqtt, Config.MQTT_TOPIC_PREDICTIONS) == []
     status = [json.loads(p) for p in _published(mqtt, Config.MQTT_TOPIC_STATUS)]
     assert [s["status"] for s in status] == ["degraded"]
+    assert all(s["version"] == "2.2.0" for s in status)
     mqtt.disconnect.assert_called_once()
 
 
@@ -85,6 +86,33 @@ def test_healthy_scorer_publishes_prediction_with_traceability(run_main):
     assert predictions[0]["risk_score"] == 72.0
     assert predictions[0]["patient_id"] == "demo-sepsis-001"
     assert predictions[0]["vitals_version"] == "2.1.1"
+    assert predictions[0]["version"] == "2.2.0"
+
+
+def test_contract_violation_suppresses_prediction_and_reports_degraded(run_main):
+    scorer = MagicMock()
+    scorer.degraded = False
+    scorer.score.return_value = {
+        "risk_score": 172.0,
+        "risk_level": "HIGH",
+        "confidence": 1.72,
+        "model_latency_ms": 3.2,
+        "timestamp_ms": 1712973600000,
+        "features_used": 20,
+    }
+
+    mqtt = run_main(model_loaded=True, scorer=scorer)
+
+    assert _published(mqtt, Config.MQTT_TOPIC_PREDICTIONS) == []
+    status = [json.loads(p)["status"] for p in _published(mqtt, Config.MQTT_TOPIC_STATUS)]
+    assert status == ["degraded"]
+
+
+def test_missing_prediction_schemas_is_fatal(run_main, monkeypatch, tmp_path):
+    monkeypatch.setenv("MEDTECH_PREDICTIONS_SCHEMA_DIR", str(tmp_path))
+    with pytest.raises(SystemExit) as exc:
+        run_main(model_loaded=True)
+    assert exc.value.code == 1
 
 
 def test_processing_error_is_contained(run_main):
