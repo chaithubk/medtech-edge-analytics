@@ -1,0 +1,20 @@
+{
+  "contract_repo": "chaithubk/medtech-telemetry-contract",
+  "tag": "v2.2.0",
+  "commit_sha": "57ff166a87b8a4b4ca10211a38a2aec0c38c2e15",
+  "schemas": {
+    "medtech/predictions/sepsis": "schemas/predictions/predictions.schema.json",
+    "medtech/predictions/status": "schemas/predictions/prediction-status.schema.json"
+  },
+  "local_schemas": {
+    "medtech/predictions/sepsis": "contracts/predictions/predictions.schema.json",
+    "medtech/predictions/status": "contracts/predictions/prediction-status.schema.json"
+  },
+  "synced_at_utc": "2026-12-16T00:00:00Z",
+  "compatibility": {
+    "classification": "minor",
+    "breaking": false,
+    "source": "changelog"
+  },
+  "application_code_changes_required": true
+}
