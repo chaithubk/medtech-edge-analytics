@@ -1,6 +1,25 @@
 """Configuration management."""
 
 import os
+from typing import Mapping, Optional, Tuple
+
+
+def mqtt_credentials(env: Optional[Mapping[str, str]] = None) -> Optional[Tuple[str, str]]:
+    """Broker credentials from the environment, or None for an anonymous connection.
+
+    MQTT_USERNAME selects the account. The password is read from the file named by
+    MQTT_PASSWORD_FILE (systemd LoadCredential), else MQTT_PASSWORD, so no secret is
+    baked into an image or a repo.
+    """
+    env = os.environ if env is None else env
+    user = env.get("MQTT_USERNAME", "")
+    if not user:
+        return None
+    path = env.get("MQTT_PASSWORD_FILE", "")
+    if path:
+        with open(path, encoding="utf-8") as fh:
+            return user, fh.read().strip()
+    return user, env.get("MQTT_PASSWORD", "")
 
 
 class Config:

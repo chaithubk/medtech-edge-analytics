@@ -5,6 +5,7 @@ from typing import Callable, Dict
 
 import paho.mqtt.client as mqtt
 
+from src.utils.config import mqtt_credentials
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -31,6 +32,9 @@ class MQTTClient:
         self._subscriptions: Dict[str, Callable] = {}
 
         self._client = mqtt.Client(client_id=client_id)
+        creds = mqtt_credentials()
+        if creds:
+            self._client.username_pw_set(*creds)
         self._client.on_connect = self._on_connect
         self._client.on_disconnect = self._on_disconnect
         self._client.on_message = self._on_message
