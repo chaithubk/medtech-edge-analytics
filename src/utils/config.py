@@ -47,7 +47,7 @@ class Config:
     BUFFER_SIZE: int = int(os.getenv("BUFFER_SIZE", "360"))  # 1 hour @ 10s
     VITAL_INTERVAL_S: int = int(os.getenv("VITAL_INTERVAL_S", "10"))
 
-    # Scoring
+    # Scoring (illustrative demo value; not clinically validated)
     SEPSIS_THRESHOLD: float = float(os.getenv("SEPSIS_THRESHOLD", "0.5"))
 
     # Logging

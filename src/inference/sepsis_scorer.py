@@ -16,7 +16,9 @@ logger = get_logger(__name__)
 # Small epsilon to avoid division by zero during feature normalization
 _EPSILON = 1e-7
 
-# Pre-computed normalization statistics (from training data)
+# ILLUSTRATIVE demo values. The 20-feature layout and these normalisation statistics are
+# not clinically derived or validated; they only keep the demo model's inputs in a sane range.
+# Do not present them as clinical reference values.
 # Shape: (20,) - one entry per feature in the order returned by VitalBuffer.get_all_features()
 #
 # Feature positions:

@@ -150,11 +150,11 @@ The service MUST vendor the telemetry contract at build time and validate incomi
 
 | ID | Requirement | Standard Reference |
 |---|---|---|
-| NFR-001 | Inference latency MUST be deterministically bounded at < 100 ms (p99) | IEC 60601-1-8 §6.3 (alarm response time) |
+| NFR-001 | Inference latency MUST be deterministically bounded at < 100 ms (p99) | IEC 60601-1-8 §6.4 (disclosure of delays) |
 | NFR-002 | Service MUST operate fully offline — no outbound network calls during inference | HIPAA §164.312 (access control, transmission security) |
-| NFR-003 | Model version MUST be logged at startup and included in prediction metadata | ISO 14971 §10 (test and verification traceability) |
+| NFR-003 | Model version MUST be logged at startup and included in prediction metadata | ISO 14971 (verification traceability, concept only) |
 | NFR-004 | Memory footprint MUST stay within device OS resource budget (< 256 MB RSS) | Yocto/QEMU NXP i.MX8MP memory allocation |
-| NFR-005 | Service MUST fail fast on missing schema or model file, not silently degrade | IEC 62304 §5.5 (software safety requirements) |
+| NFR-005 | Service MUST fail fast on missing schema or model file, not silently degrade | IEC 62304 §5.2 (software requirements analysis) |
 | NFR-006 | Prediction `confidence` field MUST be populated to support alarm suppression logic | IEC 60601-1-8 alarm condition management |
 
 ---
@@ -163,11 +163,11 @@ The service MUST vendor the telemetry contract at build time and validate incomi
 
 | Standard | Relevance to This Product |
 |---|---|
-| **IEC 60601-1-8:2006+AMD1:2012** | This service is the physiological alarm source. The `risk_level` field maps directly to alarm priority categories (low/medium/high/critical → advisory/caution/warning/crisis). Inference latency bounds are driven by §6.3 alarm response time requirements. |
+| **IEC 60601-1-8:2006+AMD1:2012** | This service is the physiological alarm source. The `risk_level` field maps directly to alarm priority categories (low/medium/high/critical → advisory/caution/warning/crisis). Inference latency bounds are informed by the §6.4 disclosure-of-delays concept. |
 | **HL7 FHIR R4 — ClinicalImpression / RiskAssessment** | The prediction payload (`risk_score`, `risk_level`, `confidence`) is structurally aligned with the FHIR `RiskAssessment` resource to enable downstream EHR integration via CDS Hooks. |
 | **ISO 14971:2019 §7 (Risk Control)** | On-device inference is the primary risk control for the hazard "delayed sepsis recognition." The `confidence` field is a secondary risk control mechanism (enables alarm suppression below a confidence threshold to reduce nuisance alarms). |
 | **HIPAA § 164.312** | Inference executes entirely on-device. No vitals or predictions leave the device network boundary during inference. Privacy is architectural, not policy-dependent. |
-| **IEC 62304:2015 §5.5** | The model file path, window size, and MQTT topics are software configurable items (SCIs) subject to change control. Updates require CI validation gate passage. |
+| **IEC 62304:2015 §8 (configuration management)** | The model file path, window size, and MQTT topics are software configurable items (SCIs) subject to change control. Updates require CI validation gate passage. |
 | **FDA AI/ML-Based SaMD Action Plan (2021)** | `model_latency_ms` in every prediction payload constitutes performance monitoring data. Model version logging at startup constitutes the audit trail required by the Predetermined Change Control Plan framework. |
 
 ---
