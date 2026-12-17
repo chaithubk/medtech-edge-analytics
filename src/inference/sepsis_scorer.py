@@ -83,6 +83,9 @@ _NORM_STDS = np.array(
 def _classify_risk(risk_score: float) -> str:
     """Classify risk level from percentage score.
 
+    The 30/70 cut-offs are illustrative demo thresholds. They are not clinically
+    validated and are not derived from any published guideline.
+
     Args:
         risk_score: Float 0-100.
 
