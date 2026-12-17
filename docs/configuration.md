@@ -1,0 +1,40 @@
+# Configuration
+
+Moved from the root README.
+
+## Configuration
+
+Environment variables are defined in `src/utils/config.py`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `MQTT_BROKER` | `localhost` | MQTT broker hostname/IP |
+| `MQTT_PORT` | `1883` | MQTT broker port |
+| `MQTT_TOPIC_VITALS` | `medtech/vitals/latest` | Input telemetry topic |
+| `MQTT_TOPIC_PREDICTIONS` | `medtech/predictions/sepsis` | Output prediction topic |
+| `MODEL_PATH` | `models/imx8-compatible-sepsis.tflite` | Active TFLite artifact |
+| `BUFFER_SIZE` | `360` | Number of buffered vital samples |
+| `VITAL_INTERVAL_S` | `10` | Synthetic scenario publish interval |
+| `LOGLEVEL` | `INFO` | Logging level |
+| `MEDTECH_VITALS_SCHEMA` | `/usr/share/medtech/contracts/vitals/vitals.schema.json` | Path to the canonical vitals JSON schema on the device rootfs. Set to copied schema (`contracts/vitals/vitals.schema.json`) for local development and CI. |
+
+### Runtime contract schema resolution
+
+At startup the service resolves the vitals JSON schema through the following
+priority chain:
+
+1. `MEDTECH_VITALS_SCHEMA` environment variable (if set and non-empty).
+2. Default Yocto rootfs path: `/usr/share/medtech/contracts/vitals/vitals.schema.json`.
+
+If the resolved file is **missing or unreadable the service hard-fails** (exits
+with a non-zero code) and the systemd unit reports a failure.  This is
+intentional — the system is not backward-compatible and running without a
+contract file is not a defined state.
+
+For local development and CI, point the env var at the copied schema:
+
+```bash
+export MEDTECH_VITALS_SCHEMA=contracts/vitals/vitals.schema.json
+python -m src --scenario healthy
+```
+
