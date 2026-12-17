@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 
+from src import sd_notify
 from src.inference.sepsis_scorer import SepsisScorer
 from src.inference.tflite_model import TFLiteModel
 from src.inference.vital_buffer import VitalBuffer
@@ -17,6 +18,9 @@ from src.utils.logger import setup_logger
 from src.utils.schema_loader import resolve_schema_path
 
 # Scenario vital presets (v2.1.1 SemVer payload format)
+# Seconds between systemd watchdog heartbeats (unit WatchdogSec must be several times this).
+_WATCHDOG_BEAT_S = 5.0
+
 _SCENARIOS = {
     "healthy": {
         "version": "2.1.1",
@@ -220,9 +224,15 @@ def main():
     last_publish = 0.0
 
     logger.info("Running... Press Ctrl+C to stop")
+    sd_notify.ready()
+    last_beat = 0.0
 
     while not _stop_event.is_set():
         now = time.time()
+        # Liveness heartbeat for systemd WatchdogSec: a hung main loop stops pinging and is restarted.
+        if now - last_beat >= _WATCHDOG_BEAT_S:
+            sd_notify.watchdog()
+            last_beat = now
         if scenario_vitals and (now - last_publish) >= Config.VITAL_INTERVAL_S:
             vital = dict(scenario_vitals)
             vital["timestamp"] = int(now * 1000)
@@ -238,6 +248,7 @@ def main():
         time.sleep(0.1)
 
     logger.info("Shutting down...")
+    sd_notify.stopping()
     mqtt_client.disconnect()
     logger.info("Shutdown complete")
 
