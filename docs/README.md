@@ -22,3 +22,10 @@ Use this index to find the canonical document for each operational topic.
 1. `pipeline-internals.md`
 2. `YOCTO_INTEGRATION.md`
 3. `contract-pinning.md`
+## Moved from the root README
+
+- Configuration and schema resolution: `configuration.md`
+- Contract pinning, MQTT topics, payload fields and ranges: `contract-and-payloads.md`
+- Feature vector: `feature-engineering.md`
+- Repository layout, quality gates, tests, Docker: `development.md`
+- Project state, planned work, thresholds and references: `status-and-references.md`
