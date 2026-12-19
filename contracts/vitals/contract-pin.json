@@ -5,7 +5,7 @@
   "schema_path": "schemas/vitals/vitals.schema.json",
   "resolved_schema_path": "schemas/vitals/vitals.schema.json",
   "local_schema": "contracts/vitals/vitals.schema.json",
-  "synced_at_utc": "2026-12-17T07:25:40Z",
+  "synced_at_utc": "2026-12-19T06:48:17Z",
   "compatibility": {
     "classification": "patch",
     "breaking": false,
