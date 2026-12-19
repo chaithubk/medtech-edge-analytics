@@ -7,7 +7,7 @@ import pytest
 
 from src.mqtt import mqtt_payload
 from src.mqtt.mqtt_client import MQTTClient
-from src.utils.contract_compat import PINNED_CONTRACT_VERSION as PIN
+from src.utils.contract_pin import PINNED_CONTRACT_VERSION as PIN
 
 MAJOR = int(PIN.split(".")[0])
 

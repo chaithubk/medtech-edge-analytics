@@ -21,7 +21,7 @@ Vendored artifacts in this repository:
 
 Runtime validation is version-aware and safe across revisions:
 
-Rule: ADR 0003 in medtech-telemetry-contract, implemented by `src/utils/contract_version.py`
+Rule: ADR 0003 in medtech-telemetry-contract, implemented by `src/utils/contract_compat.py`
 (copied unchanged from that repo's `helpers/python/`; shared vectors in `tests/vectors/`).
 
 1. Read `payload.version`; it must be strict `MAJOR.MINOR.PATCH`, else reject.
@@ -55,7 +55,7 @@ Compatibility class comes from the vendored manifest and governs merge policy:
 4. Run/verify CI, especially contract tests:
    - `tests/test_contract_schema_v2.py`
    - `tests/test_contract_evolution.py`
-   - `tests/test_contract_compat.py`
+   - `tests/test_contract_pin.py`
 5. For `BREAKING`, complete migration checklist before merge.
 
 ## Safe vs Breaking Upgrades

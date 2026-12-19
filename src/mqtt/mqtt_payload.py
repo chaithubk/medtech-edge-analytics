@@ -18,8 +18,8 @@ Forward-compatibility:
 import json
 from typing import Any, Dict
 
-from src.utils.contract_compat import PINNED_CONTRACT_VERSION
-from src.utils.contract_version import (
+from src.utils.contract_pin import PINNED_CONTRACT_VERSION
+from src.utils.contract_compat import (
     ACCEPT_NEWER_MINOR,
     REJECT,
     check_version,

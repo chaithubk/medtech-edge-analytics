@@ -104,6 +104,12 @@ jobs:
             --tag "${{ steps.tag.outputs.tag }}" \
             --commit "${{ steps.tag.outputs.commit }}"
 
+      - name: Vendor shared version helper (no-op until the tag ships helpers/)
+        env:
+          GH_TOKEN: ${{ secrets.CD_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          bash .github/scripts/contract_helper_sync.sh fetch "${{ steps.tag.outputs.tag }}" src/utils/contract_compat.py tests/vectors/version-compat.json
+
       - name: Check for changes
         id: diff
         run: |
@@ -126,7 +132,7 @@ jobs:
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -B "${BRANCH}"
-          git add contracts/
+          git add contracts/ src/utils/contract_compat.py tests/vectors/version-compat.json
           git commit -m "chore: vendor telemetry contract ${TAG}
 
           - Updated contracts/vitals/vitals.schema.json from canonical path
