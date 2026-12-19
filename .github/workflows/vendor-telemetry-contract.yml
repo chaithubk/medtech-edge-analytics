@@ -204,4 +204,6 @@ jobs:
             gh pr edit "${CREATED_PR_NUMBER}" --add-label "contract-update" --add-label "compat:${COMPAT_LABEL}" || true
           fi
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # PRs opened with GITHUB_TOKEN do not start pull_request workflows, so the required
+          # CI Status check would never run. CD_PAT (same secret as publisher and UI) fixes that.
+          GH_TOKEN: ${{ secrets.CD_PAT || secrets.GITHUB_TOKEN }}
