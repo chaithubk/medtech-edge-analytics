@@ -14,7 +14,7 @@ from src.inference.vital_buffer import VitalBuffer
 from src.mqtt import mqtt_payload, prediction_contract
 from src.mqtt.mqtt_client import MQTTClient
 from src.utils.config import Config
-from src.utils.contract_compat import PINNED_CONTRACT_VERSION
+from src.utils.contract_pin import PINNED_CONTRACT_VERSION
 from src.utils.logger import setup_logger
 from src.utils.schema_loader import resolve_schema_path
 

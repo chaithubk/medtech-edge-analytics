@@ -90,3 +90,18 @@ jobs:
     with:
       tag: ${{ needs.resolve.outputs.target }}
     secrets: inherit
+
+  helper-drift:
+    name: Verify shared version helper
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compare helper and vectors with the pinned contract tag (no-op until it ships helpers/)
+        env:
+          GH_TOKEN: ${{ secrets.CD_PAT || github.token }}
+        run: |
+          TAG="$(jq -r '.tag' contracts/vitals/contract-pin.json)"
+          bash .github/scripts/contract_helper_sync.sh verify "$TAG" src/utils/contract_compat.py tests/vectors/version-compat.json

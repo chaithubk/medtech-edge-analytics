@@ -1,4 +1,4 @@
-"""Tests for the contract compatibility utility (src/utils/contract_compat.py).
+"""Tests for the contract compatibility utility (src/utils/contract_pin.py).
 
 Covers:
 - check_version: the shared ADR 0003 vectors.
@@ -12,13 +12,13 @@ import pathlib
 import pytest
 import yaml
 
-from src.utils.contract_compat import PINNED_CONTRACT_VERSION as PIN
-from src.utils.contract_compat import (
+from src.utils.contract_pin import PINNED_CONTRACT_VERSION as PIN
+from src.utils.contract_pin import (
     PINNED_CONTRACT_VERSION,
     check_upgrade_safety,
     load_manifest,
 )
-from src.utils.contract_version import check_version, pin_version_from_tag
+from src.utils.contract_compat import check_version, pin_version_from_tag
 
 MAJOR = int(PIN.split(".")[0])
 
