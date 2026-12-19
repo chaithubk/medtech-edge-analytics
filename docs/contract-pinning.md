@@ -21,11 +21,18 @@ Vendored artifacts in this repository:
 
 Runtime validation is version-aware and safe across revisions:
 
-1. Read `payload.version` (SemVer expected).
-2. Accept payloads compatible with pinned MAJOR version (`2.x.x`).
-3. Reject payloads with different MAJOR version as BREAKING.
-4. Strip unknown fields from newer MINOR/PATCH revisions and continue.
-5. Enforce all required fields and type/range checks from pinned contract.
+Rule: ADR 0003 in medtech-telemetry-contract, implemented by `src/utils/contract_version.py`
+(copied unchanged from that repo's `helpers/python/`; shared vectors in `tests/vectors/`).
+
+1. Read `payload.version`; it must be strict `MAJOR.MINOR.PATCH`, else reject.
+2. Different MAJOR from the pin: reject (BREAKING).
+3. Same MAJOR, MINOR at or below the pin: accept; unknown fields are rejected.
+4. Same MAJOR, newer MINOR: accept with a warning, strip unknown fields, then validate.
+5. Enforce all required fields and type/range checks from the pinned contract.
+
+A release that changes the pinned contract MAJOR is a service MAJOR bump. Each release
+declares its contract in the `org.medtech.contract.version` image label and a
+`Contract:` line in the release notes.
 
 If the contract schema file is missing or unreadable at startup, the service
 exits with a fatal error.

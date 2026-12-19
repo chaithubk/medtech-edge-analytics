@@ -91,22 +91,31 @@ class TestAddedOptionalFields:
 
     def test_single_unknown_field_accepted(self):
         """Payload with one extra field from a newer MINOR revision is accepted."""
-        vital = mqtt_payload.parse_vital(_payload(new_optional_metric=42.0))
+        vital = mqtt_payload.parse_vital(
+            _payload(version=f"{MAJOR}.99.0", new_optional_metric=42.0)
+        )
         assert vital["hr"] == 80.0
         assert "new_optional_metric" not in vital
 
     def test_multiple_unknown_fields_accepted(self):
         """Payload with several extra fields from a newer MINOR revision is accepted."""
-        vital = mqtt_payload.parse_vital(_payload(extra_a="x", extra_b=1, extra_c=True))
+        vital = mqtt_payload.parse_vital(
+            _payload(version=f"{MAJOR}.99.0", extra_a="x", extra_b=1, extra_c=True)
+        )
         assert vital["hr"] == 80.0
         assert "extra_a" not in vital
         assert "extra_b" not in vital
 
     def test_all_required_fields_preserved_after_strip(self):
         """After stripping unknown fields all required fields remain intact."""
-        vital = mqtt_payload.parse_vital(_payload(future_field="value"))
+        vital = mqtt_payload.parse_vital(_payload(version=f"{MAJOR}.99.0", future_field="value"))
         for field in mqtt_payload._VITAL_REQUIRED_FIELDS:
             assert field in vital, f"Required field missing after strip: '{field}'"
+
+    def test_unknown_field_at_pinned_version_rejected(self):
+        """Without a newer MINOR an unknown field is a producer fault (ADR 0003)."""
+        with pytest.raises(ValueError, match="Unknown field"):
+            mqtt_payload.parse_vital(_payload(new_optional_metric=42.0))
 
     def test_minor_version_with_extra_fields_accepted(self):
         """Producer upgraded to MINOR contract (2.1.0) with extra fields; consumer accepts."""
@@ -162,17 +171,17 @@ class TestRenamedOrRemovedFields:
     """
 
     def test_renamed_vital_field_original_absent_rejected(self):
-        """If 'hr' were renamed to 'heart_rate', the old name being absent is rejected."""
+        """If 'hr' were renamed to 'heart_rate', the payload is rejected (unknown new name)."""
         p = dict(_BASE_PAYLOAD)
         p["heart_rate"] = p.pop("hr")  # simulate rename: hr → heart_rate
-        with pytest.raises(ValueError, match="Missing required field: 'hr'"):
+        with pytest.raises(ValueError, match="Unknown field"):
             mqtt_payload.parse_vital(json.dumps(p))
 
     def test_renamed_score_field_original_absent_rejected(self):
-        """If 'sirs_score' were renamed, missing it is rejected."""
+        """If 'sirs_score' were renamed, the payload is rejected (unknown new name)."""
         p = dict(_BASE_PAYLOAD)
         p["sirs_index"] = p.pop("sirs_score")
-        with pytest.raises(ValueError, match="Missing required field: 'sirs_score'"):
+        with pytest.raises(ValueError, match="Unknown field"):
             mqtt_payload.parse_vital(json.dumps(p))
 
     def test_removed_quality_field_rejected(self):

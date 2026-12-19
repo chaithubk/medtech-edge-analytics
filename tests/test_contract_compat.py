@@ -1,13 +1,12 @@
 """Tests for the contract compatibility utility (src/utils/contract_compat.py).
 
 Covers:
-- parse_semver: valid and invalid inputs.
-- is_compatible_version: same version, MINOR/PATCH upgrade, MAJOR change,
-  legacy two-part format.
+- check_version: the shared ADR 0003 vectors.
 - load_manifest: file found, file missing, yaml unavailable (mocked).
 - check_upgrade_safety: PATCH, MINOR, BREAKING, UNKNOWN (manifest unloadable).
 """
 
+import json
 import pathlib
 
 import pytest
@@ -17,107 +16,31 @@ from src.utils.contract_compat import PINNED_CONTRACT_VERSION as PIN
 from src.utils.contract_compat import (
     PINNED_CONTRACT_VERSION,
     check_upgrade_safety,
-    is_compatible_version,
     load_manifest,
-    parse_semver,
 )
+from src.utils.contract_version import check_version, pin_version_from_tag
 
 MAJOR = int(PIN.split(".")[0])
 
 # ---------------------------------------------------------------------------
-# parse_semver
+# Version rule (ADR 0003): shared vectors from medtech-telemetry-contract
 # ---------------------------------------------------------------------------
 
-
-class TestParseSemver:
-    def test_valid_three_part(self):
-        assert parse_semver("2.0.0") == (2, 0, 0)
-
-    def test_valid_minor_patch(self):
-        assert parse_semver("2.1.3") == (2, 1, 3)
-
-    def test_valid_large_numbers(self):
-        assert parse_semver("10.20.300") == (10, 20, 300)
-
-    def test_invalid_two_part(self):
-        with pytest.raises(ValueError, match="Invalid SemVer"):
-            parse_semver("2.0")
-
-    def test_invalid_four_part(self):
-        with pytest.raises(ValueError, match="Invalid SemVer"):
-            parse_semver("2.0.0.0")
-
-    def test_invalid_non_numeric(self):
-        with pytest.raises(ValueError, match="Invalid SemVer"):
-            parse_semver("two.zero.zero")
-
-    def test_invalid_empty(self):
-        with pytest.raises(ValueError, match="Invalid SemVer"):
-            parse_semver("")
+VECTORS = json.loads(
+    (pathlib.Path(__file__).parent / "vectors" / "version-compat.json").read_text()
+)
 
 
-# ---------------------------------------------------------------------------
-# is_compatible_version
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("case", VECTORS["cases"], ids=lambda c: repr(c["payload"]))
+def test_version_vectors(case):
+    assert check_version(case["payload"], VECTORS["pin"]) == case["outcome"]
 
 
-class TestIsCompatibleVersion:
-    def test_exact_match(self):
-        """Exact version match is always compatible."""
-        assert is_compatible_version(PIN) is True
-
-    def test_minor_upgrade_compatible(self):
-        """MINOR upgrade within same MAJOR is compatible."""
-        assert is_compatible_version(f"{MAJOR}.1.0") is True
-
-    def test_patch_upgrade_compatible(self):
-        """PATCH upgrade is compatible."""
-        assert is_compatible_version(f"{MAJOR}.0.1") is True
-
-    def test_higher_minor_compatible(self):
-        """Significantly higher MINOR is still compatible (backward-compatible additions)."""
-        assert is_compatible_version(f"{MAJOR}.99.0") is True
-
-    def test_major_upgrade_incompatible(self):
-        """Different MAJOR version is always incompatible (BREAKING)."""
-        assert is_compatible_version(f"{MAJOR + 1}.0.0") is False
-
-    def test_lower_major_incompatible(self):
-        """Lower MAJOR version is also incompatible."""
-        assert is_compatible_version("1.0.0") is False
-
-    def test_legacy_two_part_accepted(self):
-        """Legacy two-part '2.0' format is accepted during migration window."""
-        assert is_compatible_version(f"{MAJOR}.0") is True
-
-    def test_legacy_two_part_higher_minor_accepted(self):
-        """Legacy two-part '2.1' format is also accepted."""
-        assert is_compatible_version(f"{MAJOR}.1") is True
-
-    def test_legacy_two_part_major_one_rejected(self):
-        """Legacy '1.0' two-part is rejected (different MAJOR)."""
-        assert is_compatible_version("1.0") is False
-
-    def test_none_version_incompatible(self):
-        """None / missing version is not compatible."""
-        assert is_compatible_version(None) is False  # type: ignore[arg-type]
-
-    def test_empty_string_incompatible(self):
-        """Empty string is not compatible."""
-        assert is_compatible_version("") is False
-
-    def test_numeric_version_incompatible(self):
-        """Numeric version values are not compatible."""
-        assert is_compatible_version(2) is False  # type: ignore[arg-type]
-
-    def test_custom_pinned_version(self):
-        """is_compatible_version respects a custom pinned_version argument."""
-        assert is_compatible_version("3.0.0", pinned_version="3.0.0") is True
-        assert is_compatible_version("2.0.0", pinned_version="3.0.0") is False
+def test_pin_must_be_strict_semver(tmp_path, monkeypatch):
+    with pytest.raises(ValueError):
+        pin_version_from_tag("main")
 
 
-# ---------------------------------------------------------------------------
-# load_manifest
 # ---------------------------------------------------------------------------
 
 

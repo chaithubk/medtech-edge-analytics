@@ -18,14 +18,20 @@ Forward-compatibility:
 import json
 from typing import Any, Dict
 
-from src.utils.contract_compat import PINNED_CONTRACT_VERSION, is_compatible_version
+from src.utils.contract_compat import PINNED_CONTRACT_VERSION
+from src.utils.contract_version import (
+    ACCEPT_NEWER_MINOR,
+    REJECT,
+    check_version,
+    strip_unknown_fields,
+)
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-# Pinned contract version for this build.  Payloads with the same MAJOR version
-# (e.g. '2.2.0', '2.1.2') are accepted; different MAJOR is treated as BREAKING.
-VITALS_SCHEMA_VERSION = PINNED_CONTRACT_VERSION  # '2.1.1'
+# Pinned contract version for this build. Version rule: ADR 0003 in
+# medtech-telemetry-contract (same MAJOR accepted, newer MINOR with a warning).
+VITALS_SCHEMA_VERSION = PINNED_CONTRACT_VERSION
 
 # Required fields for v2 vital signs.
 # sepsis_onset_ts is required by the contract but nullable (None = onset not yet determined).
@@ -112,9 +118,10 @@ def parse_vital(payload_str: str) -> dict:
         logger.warning("Failed to parse vital payload: %s", exc)
         raise ValueError(f"Invalid JSON payload: {exc}") from exc
 
-    # --- Version contract enforcement (SemVer-aware) ---
+    # --- Version contract enforcement (ADR 0003) ---
     received_version: object = data.get("version")
-    if not is_compatible_version(received_version):
+    outcome = check_version(received_version, VITALS_SCHEMA_VERSION)
+    if outcome == REJECT:
         logger.error(
             "Vitals contract version incompatible: pinned='%s', received='%s'. "
             "Dropping message. Ensure producer and consumer are on compatible contract versions.",
@@ -126,20 +133,27 @@ def parse_vital(payload_str: str) -> dict:
             f"got '{received_version}'"
         )
 
-    # --- Additional properties: warn and strip (forward-compatibility) ---
-    # Unknown fields from newer MINOR contract revisions are silently stripped so
-    # the pipeline keeps running when a producer is upgraded before this consumer.
+    # --- Unknown fields ---
+    # Tolerated only from a newer MINOR (additionalProperties: false in the schema);
+    # at or below the pin an unknown field is a producer fault.
     unknown_keys = set(data.keys()) - _VITAL_ALLOWED_FIELDS
-    if unknown_keys:
+    if unknown_keys and outcome != ACCEPT_NEWER_MINOR:
         logger.warning(
-            "Payload contains %d unknown field(s) not in pinned contract v%s: %s. "
-            "Fields stripped. Producer may be on a newer MINOR contract revision.",
-            len(unknown_keys),
-            VITALS_SCHEMA_VERSION,
+            "Unknown field(s) %s in payload at version '%s'.",
             sorted(unknown_keys),
+            received_version,
         )
-        for key in unknown_keys:
-            del data[key]
+        raise ValueError(f"Unknown field(s) not in pinned contract: {sorted(unknown_keys)}")
+    if outcome == ACCEPT_NEWER_MINOR:
+        data, removed = strip_unknown_fields(
+            data, {"properties": dict.fromkeys(_VITAL_ALLOWED_FIELDS)}
+        )
+        logger.warning(
+            "Payload version '%s' is newer than pinned '%s'; stripped unknown field(s): %s.",
+            received_version,
+            VITALS_SCHEMA_VERSION,
+            removed,
+        )
 
     # --- Required field presence ---
     for field in _VITAL_REQUIRED_FIELDS:

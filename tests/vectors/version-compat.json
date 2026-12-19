@@ -1,0 +1,17 @@
+{
+  "pin": "3.1.4",
+  "cases": [
+    {"payload": "3.1.4", "outcome": "accept"},
+    {"payload": "3.1.9", "outcome": "accept"},
+    {"payload": "3.0.2", "outcome": "accept"},
+    {"payload": "3.2.0", "outcome": "accept_newer_minor"},
+    {"payload": "2.9.0", "outcome": "reject"},
+    {"payload": "4.0.0", "outcome": "reject"},
+    {"payload": "3.1", "outcome": "reject"},
+    {"payload": "v3.1.0", "outcome": "reject"},
+    {"payload": "3.1.0-rc1", "outcome": "reject"},
+    {"payload": "", "outcome": "reject"},
+    {"payload": null, "outcome": "reject"},
+    {"payload": 3, "outcome": "reject"}
+  ]
+}
