@@ -77,6 +77,15 @@ jobs:
                -o contracts/vitals/vitals.schema-manifest.yml || \
             echo "::warning::Manifest not found upstream — keeping current vendored copy."
 
+          # Prediction schemas ship in the same release; vendor them at the same tag so
+          # vitals and predictions can never be pinned to different contract versions.
+          mkdir -p contracts/predictions
+          for name in predictions prediction-status; do
+            echo "Fetching ${BASE_URL}/schemas/predictions/${name}.schema.json"
+            curl -fsSL "${BASE_URL}/schemas/predictions/${name}.schema.json" \
+                 -o "contracts/predictions/${name}.schema.json"
+          done
+
           echo "${TAG}" > contracts/VITALS_CONTRACT_VERSION.txt
           echo "Schema and manifest downloaded; version pin updated to ${TAG}."
 
@@ -137,6 +146,7 @@ jobs:
 
           - Updated contracts/vitals/vitals.schema.json from canonical path
           - Updated contracts/vitals/vitals.schema-manifest.yml
+          - Updated contracts/predictions/*.schema.json from the same tag
           - Updated contracts/vitals/contract-pin.json
           - Pinned to tag ${TAG} (commit ${COMMIT})
           - Compatibility class: ${COMPAT}
@@ -184,6 +194,7 @@ jobs:
           ### Review checklist
           - [ ] Review schema diff in \`contracts/vitals/vitals.schema.json\`
           - [ ] Review manifest diff in \`contracts/vitals/vitals.schema-manifest.yml\`
+          - [ ] Review prediction schema diffs in \`contracts/predictions/\`
           - [ ] Review metadata diff in \`contracts/vitals/contract-pin.json\`
           - [ ] Verify CI passes (schema validation and contract evolution tests must pass)
           - [ ] If MINOR/BREAKING: update parser, fixtures, or add adapter layer as needed

@@ -11,5 +11,15 @@
     "breaking": false,
     "source": "manifest"
   },
-  "application_code_changes_required": false
+  "application_code_changes_required": false,
+  "predictions": {
+    "schemas": {
+      "medtech/predictions/sepsis": "schemas/predictions/predictions.schema.json",
+      "medtech/predictions/status": "schemas/predictions/prediction-status.schema.json"
+    },
+    "local_schemas": {
+      "medtech/predictions/sepsis": "contracts/predictions/predictions.schema.json",
+      "medtech/predictions/status": "contracts/predictions/prediction-status.schema.json"
+    }
+  }
 }

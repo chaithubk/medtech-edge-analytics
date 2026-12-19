@@ -28,8 +28,8 @@ contracts/
 │  ├── contract-pin.json           # Structured pin metadata (canonical)
 │  ├── vitals.schema.json          # Canonical vendored JSON Schema
 │  └── vitals.schema-manifest.yml  # Governance metadata (compat, commit pin)
-└── predictions/                   # Outbound contracts (edge is the single writer)
-   ├── contract-pin.json           # Pin for both prediction schemas (v2.2.0)
+└── predictions/                   # Outbound contracts (edge is the single writer);
+                                   # pinned by vitals/contract-pin.json, same tag
    ├── predictions.schema.json     # medtech/predictions/sepsis
    └── prediction-status.schema.json  # medtech/predictions/status
 ```

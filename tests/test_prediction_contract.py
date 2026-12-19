@@ -26,8 +26,15 @@ def _loaded():
 
 
 def test_pin_matches_module_version():
-    pin = json.loads((_CONTRACT_DIR / "contract-pin.json").read_text())
+    pin = json.loads((_CONTRACT_DIR.parent / "vitals" / "contract-pin.json").read_text())
     assert pin["tag"] == f"v{pc.PREDICTION_CONTRACT_VERSION}"
+
+
+def test_single_pin_covers_predictions():
+    assert not (_CONTRACT_DIR / "contract-pin.json").exists()
+    pin = json.loads((_CONTRACT_DIR.parent / "vitals" / "contract-pin.json").read_text())
+    for local in pin["predictions"]["local_schemas"].values():
+        assert (_CONTRACT_DIR.parent.parent / local).is_file()
 
 
 def test_build_prediction_carries_version_and_traceability():

@@ -47,6 +47,17 @@ metadata = {
         "source": "manifest",
     },
     "application_code_changes_required": compat_class in {"breaking", "unknown"},
+    # Predictions are vendored from the same tag: one contract version per repo.
+    "predictions": {
+        "schemas": {
+            "medtech/predictions/sepsis": "schemas/predictions/predictions.schema.json",
+            "medtech/predictions/status": "schemas/predictions/prediction-status.schema.json",
+        },
+        "local_schemas": {
+            "medtech/predictions/sepsis": "contracts/predictions/predictions.schema.json",
+            "medtech/predictions/status": "contracts/predictions/prediction-status.schema.json",
+        },
+    },
 }
 
 output_path = pathlib.Path(args.output)
