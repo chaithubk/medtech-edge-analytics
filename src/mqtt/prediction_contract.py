@@ -2,7 +2,8 @@
 
 Edge is the single writer for ``medtech/predictions/sepsis`` and
 ``medtech/predictions/status``. Every payload is validated against the schemas
-pinned in ``contracts/predictions/contract-pin.json`` before it is published.
+vendored at the tag in ``contracts/vitals/contract-pin.json`` (one pin
+for vitals and predictions) before it is published.
 
 Schema directory resolution:
 1. ``MEDTECH_PREDICTIONS_SCHEMA_DIR`` environment variable, if set.
@@ -17,7 +18,10 @@ from typing import Any, Callable, Dict, Optional
 
 import fastjsonschema
 
-PREDICTION_CONTRACT_VERSION = "2.2.0"
+from src.utils.contract_pin import PINNED_CONTRACT_VERSION
+
+# Payload ``version`` follows the single repo-wide contract pin, never a separate constant.
+PREDICTION_CONTRACT_VERSION = PINNED_CONTRACT_VERSION
 
 _ENV_VAR = "MEDTECH_PREDICTIONS_SCHEMA_DIR"
 _REPO_DIR = pathlib.Path(__file__).resolve().parents[2] / "contracts" / "predictions"

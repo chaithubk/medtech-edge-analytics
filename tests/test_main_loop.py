@@ -62,7 +62,7 @@ def test_degraded_model_suppresses_prediction_and_reports_status(run_main):
     assert _published(mqtt, Config.MQTT_TOPIC_PREDICTIONS) == []
     status = [json.loads(p) for p in _published(mqtt, Config.MQTT_TOPIC_STATUS)]
     assert [s["status"] for s in status] == ["degraded"]
-    assert all(s["version"] == "2.2.0" for s in status)
+    assert all(s["version"] == PIN for s in status)
     mqtt.disconnect.assert_called_once()
 
 
@@ -87,7 +87,7 @@ def test_healthy_scorer_publishes_prediction_with_traceability(run_main):
     assert predictions[0]["risk_score"] == 72.0
     assert predictions[0]["patient_id"] == "demo-sepsis-001"
     assert predictions[0]["vitals_version"] == PIN
-    assert predictions[0]["version"] == "2.2.0"
+    assert predictions[0]["version"] == PIN
 
 
 def test_contract_violation_suppresses_prediction_and_reports_degraded(run_main):

@@ -37,12 +37,12 @@
       "type": "number",
       "minimum": 0,
       "maximum": 100,
-      "description": "Sepsis risk as a percentage (model output x 100)."
+      "description": "Sepsis risk as a percentage (model output x 100). Illustrative demo value; not clinically validated."
     },
     "risk_level": {
       "type": "string",
       "enum": ["LOW", "MODERATE", "HIGH"],
-      "description": "Risk band: LOW < 30, MODERATE 30-70 inclusive, HIGH > 70."
+      "description": "Risk band: LOW < 30, MODERATE 30-70 inclusive, HIGH > 70. The 30/70 cut-offs are illustrative demo thresholds, not clinically validated or derived from a guideline."
     },
     "confidence": {
       "type": "number",
