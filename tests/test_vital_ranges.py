@@ -9,9 +9,10 @@ import json
 import pytest
 
 from src.mqtt import mqtt_payload
+from src.utils.contract_compat import PINNED_CONTRACT_VERSION as PIN
 
 _BASE = {
-    "version": "2.2.2",
+    "version": PIN,
     "patient_id": "patient-range-001",
     "scenario": "sepsis",
     "scenario_stage": "sepsis",

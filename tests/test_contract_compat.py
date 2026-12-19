@@ -13,6 +13,7 @@ import pathlib
 import pytest
 import yaml
 
+from src.utils.contract_compat import PINNED_CONTRACT_VERSION as PIN
 from src.utils.contract_compat import (
     PINNED_CONTRACT_VERSION,
     check_upgrade_safety,
@@ -20,6 +21,8 @@ from src.utils.contract_compat import (
     load_manifest,
     parse_semver,
 )
+
+MAJOR = int(PIN.split(".")[0])
 
 # ---------------------------------------------------------------------------
 # parse_semver
@@ -61,23 +64,23 @@ class TestParseSemver:
 class TestIsCompatibleVersion:
     def test_exact_match(self):
         """Exact version match is always compatible."""
-        assert is_compatible_version("2.0.0") is True
+        assert is_compatible_version(PIN) is True
 
     def test_minor_upgrade_compatible(self):
         """MINOR upgrade within same MAJOR is compatible."""
-        assert is_compatible_version("2.1.0") is True
+        assert is_compatible_version(f"{MAJOR}.1.0") is True
 
     def test_patch_upgrade_compatible(self):
         """PATCH upgrade is compatible."""
-        assert is_compatible_version("2.0.1") is True
+        assert is_compatible_version(f"{MAJOR}.0.1") is True
 
     def test_higher_minor_compatible(self):
         """Significantly higher MINOR is still compatible (backward-compatible additions)."""
-        assert is_compatible_version("2.99.0") is True
+        assert is_compatible_version(f"{MAJOR}.99.0") is True
 
     def test_major_upgrade_incompatible(self):
         """Different MAJOR version is always incompatible (BREAKING)."""
-        assert is_compatible_version("3.0.0") is False
+        assert is_compatible_version(f"{MAJOR + 1}.0.0") is False
 
     def test_lower_major_incompatible(self):
         """Lower MAJOR version is also incompatible."""
@@ -85,11 +88,11 @@ class TestIsCompatibleVersion:
 
     def test_legacy_two_part_accepted(self):
         """Legacy two-part '2.0' format is accepted during migration window."""
-        assert is_compatible_version("2.0") is True
+        assert is_compatible_version(f"{MAJOR}.0") is True
 
     def test_legacy_two_part_higher_minor_accepted(self):
         """Legacy two-part '2.1' format is also accepted."""
-        assert is_compatible_version("2.1") is True
+        assert is_compatible_version(f"{MAJOR}.1") is True
 
     def test_legacy_two_part_major_one_rejected(self):
         """Legacy '1.0' two-part is rejected (different MAJOR)."""

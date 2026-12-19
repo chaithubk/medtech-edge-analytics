@@ -7,6 +7,9 @@ import pytest
 
 from src.mqtt import mqtt_payload
 from src.mqtt.mqtt_client import MQTTClient
+from src.utils.contract_compat import PINNED_CONTRACT_VERSION as PIN
+
+MAJOR = int(PIN.split(".")[0])
 
 # ── mqtt_payload tests ──────────────────────────────────────────────────────
 
@@ -16,7 +19,7 @@ class TestMqttPayload:
 
     VALID_VITAL = json.dumps(
         {
-            "version": "2.1.1",
+            "version": PIN,
             "patient_id": "patient-test-001",
             "scenario": "healthy",
             "scenario_stage": "healthy",
@@ -46,7 +49,7 @@ class TestMqttPayload:
         vital = mqtt_payload.parse_vital(self.VALID_VITAL)
         assert vital["hr"] == 80.0
         assert vital["bp_sys"] == 120.0
-        assert vital["version"] == "2.1.1"
+        assert vital["version"] == PIN
         assert vital["patient_id"] == "patient-test-001"
         assert vital["respiratory_rate"] == 16.0
         assert vital["lactate"] == 0.9
@@ -91,17 +94,17 @@ class TestMqttPayload:
     def test_parse_vital_minor_version_upgrade_accepted(self):
         """Payloads from a MINOR contract upgrade (e.g. 2.1.0) must be accepted."""
         data = json.loads(self.VALID_VITAL)
-        data["version"] = "2.1.0"
+        data["version"] = f"{MAJOR}.1.0"
         vital = mqtt_payload.parse_vital(json.dumps(data))
         # version field is preserved in the returned dict after unknown-fields pass
-        assert vital["version"] == "2.1.0"
+        assert vital["version"] == f"{MAJOR}.1.0"
 
     def test_parse_vital_legacy_version_accepted(self):
         """Legacy two-part '2.0' version is accepted with a deprecation warning."""
         data = json.loads(self.VALID_VITAL)
-        data["version"] = "2.0"
+        data["version"] = f"{MAJOR}.0"
         vital = mqtt_payload.parse_vital(json.dumps(data))
-        assert vital["version"] == "2.0"
+        assert vital["version"] == f"{MAJOR}.0"
 
     def test_parse_vital_schema_version_alias_rejected(self):
         """schema_version alias is not supported; payload must use the 'version' key."""
@@ -153,7 +156,7 @@ class TestMqttPayload:
 
     def test_parse_vital_missing_fields(self):
         """Payload missing required field (e.g. patient_id) must be rejected."""
-        payload = json.dumps({"version": "2.1.1", "timestamp": 1000, "hr": 80.0})
+        payload = json.dumps({"version": PIN, "timestamp": 1000, "hr": 80.0})
         with pytest.raises(ValueError, match="Missing required field"):
             mqtt_payload.parse_vital(payload)
 
