@@ -7,9 +7,9 @@
 # ============================================================================
 domain: vitals
 schema_file: vitals.schema.json
-current_version: "3.0.0"
+current_version: "3.0.1"
 release_date: "2026-12-19"
-compatibility_class: BREAKING
+compatibility_class: PATCH
 schema_stability: stable
 contract_status: production
 
@@ -55,7 +55,7 @@ deprecated_fields: []
 # CONSUMER COMPATIBILITY MATRIX
 # ============================================================================
 compatibility_matrix:
-  current_version: "3.0.0"
+  current_version: "3.0.1"
   payload_version_field: "string (SemVer format)"
   
   can_accept_older_payloads:
@@ -142,5 +142,5 @@ references:
   - "Changelog: CHANGELOG.md"
   - "Contract Lifecycle: docs/contract-lifecycle.md"
   - "JSON Schema Spec: https://json-schema.org/draft-07/"
-pinned_commit: "fd8b2f97a2b60030fc3c53dcedeb1461acf0c615"
-pinned_tag: v3.0.0
+pinned_commit: "4517f2be478d166bf314d0f5555289ca8cc9b065"
+pinned_tag: v3.0.1
