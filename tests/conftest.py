@@ -5,12 +5,14 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 
+from src.utils.contract_compat import PINNED_CONTRACT_VERSION as PIN
+
 
 @pytest.fixture
 def sample_vital():
     """Sample v2 vital reading (healthy patient)."""
     return {
-        "version": "2.1.1",
+        "version": PIN,
         "patient_id": "patient-001",
         "scenario": "healthy",
         "scenario_stage": "healthy",
@@ -38,7 +40,7 @@ def sample_vital():
 def sample_vital_unhealthy():
     """Unhealthy v2 vital (sepsis indicators)."""
     return {
-        "version": "2.1.1",
+        "version": PIN,
         "patient_id": "patient-002",
         "scenario": "sepsis",
         "scenario_stage": "sepsis_onset",
@@ -71,7 +73,7 @@ def vital_sequence():
     for i in range(10):
         vitals.append(
             {
-                "version": "2.1.1",
+                "version": PIN,
                 "patient_id": "patient-001",
                 "scenario": "healthy",
                 "scenario_stage": "healthy",

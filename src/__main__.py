@@ -14,16 +14,17 @@ from src.inference.vital_buffer import VitalBuffer
 from src.mqtt import mqtt_payload, prediction_contract
 from src.mqtt.mqtt_client import MQTTClient
 from src.utils.config import Config
+from src.utils.contract_compat import PINNED_CONTRACT_VERSION
 from src.utils.logger import setup_logger
 from src.utils.schema_loader import resolve_schema_path
 
-# Scenario vital presets (v2.1.1 SemVer payload format)
+# Scenario vital presets; "version" follows the pinned contract so a pin bump cannot strand them
 # Seconds between systemd watchdog heartbeats (unit WatchdogSec must be several times this).
 _WATCHDOG_BEAT_S = 5.0
 
 _SCENARIOS = {
     "healthy": {
-        "version": "2.1.1",
+        "version": PINNED_CONTRACT_VERSION,
         "patient_id": "demo-healthy-001",
         "scenario": "healthy",
         "scenario_stage": "healthy",
@@ -45,7 +46,7 @@ _SCENARIOS = {
         "source": "simulator",
     },
     "sepsis": {
-        "version": "2.1.1",
+        "version": PINNED_CONTRACT_VERSION,
         "patient_id": "demo-sepsis-001",
         "scenario": "sepsis",
         "scenario_stage": "sepsis_onset",
@@ -67,7 +68,7 @@ _SCENARIOS = {
         "source": "simulator",
     },
     "critical": {
-        "version": "2.1.1",
+        "version": PINNED_CONTRACT_VERSION,
         "patient_id": "demo-critical-001",
         "scenario": "critical",
         "scenario_stage": "septic_shock",

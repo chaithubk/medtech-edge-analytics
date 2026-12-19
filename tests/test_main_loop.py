@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.utils.config import Config
+from src.utils.contract_compat import PINNED_CONTRACT_VERSION as PIN
 
 _SCHEMA_ENV = "MEDTECH_VITALS_SCHEMA"
 
@@ -85,7 +86,7 @@ def test_healthy_scorer_publishes_prediction_with_traceability(run_main):
     assert len(predictions) == 1
     assert predictions[0]["risk_score"] == 72.0
     assert predictions[0]["patient_id"] == "demo-sepsis-001"
-    assert predictions[0]["vitals_version"] == "2.1.1"
+    assert predictions[0]["vitals_version"] == PIN
     assert predictions[0]["version"] == "2.2.0"
 
 

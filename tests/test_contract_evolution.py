@@ -28,7 +28,10 @@ import jsonschema
 import pytest
 
 from src.mqtt import mqtt_payload
+from src.utils.contract_compat import PINNED_CONTRACT_VERSION as PIN
 from src.utils.schema_loader import _ENV_VAR, resolve_schema_path
+
+MAJOR = int(PIN.split(".")[0])
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -38,7 +41,7 @@ _REPO_ROOT = pathlib.Path(__file__).parent.parent
 _CANONICAL_SCHEMA = _REPO_ROOT / "contracts" / "vitals" / "vitals.schema.json"
 
 _BASE_PAYLOAD = {
-    "version": "2.1.1",
+    "version": PIN,
     "patient_id": "patient-evo-001",
     "scenario": "healthy",
     "scenario_stage": "healthy",
@@ -107,8 +110,9 @@ class TestAddedOptionalFields:
 
     def test_minor_version_with_extra_fields_accepted(self):
         """Producer upgraded to MINOR contract (2.1.0) with extra fields; consumer accepts."""
-        vital = mqtt_payload.parse_vital(_payload(version="2.1.0", new_vital_sign=99.5))
-        assert vital["version"] == "2.1.0"
+        newer = f"{MAJOR}.99.0"
+        vital = mqtt_payload.parse_vital(_payload(version=newer, new_vital_sign=99.5))
+        assert vital["version"] == newer
         assert "new_vital_sign" not in vital
 
 
@@ -228,10 +232,15 @@ class TestEnumAndTypeChanges:
 class TestMajorVersionBreaking:
     """Payload version with a different MAJOR number is always BREAKING."""
 
-    def test_major_3_rejected(self):
-        """v3 payload is rejected at runtime."""
+    def test_next_major_rejected(self):
+        """A payload one MAJOR above the pin is rejected at runtime."""
         with pytest.raises(ValueError, match="Schema version mismatch"):
-            mqtt_payload.parse_vital(_payload(version="3.0.0"))
+            mqtt_payload.parse_vital(_payload(version=f"{MAJOR + 1}.0.0"))
+
+    def test_previous_major_rejected(self):
+        """A payload from the previous MAJOR (producer not yet upgraded) is rejected."""
+        with pytest.raises(ValueError, match="Schema version mismatch"):
+            mqtt_payload.parse_vital(_payload(version=f"{MAJOR - 1}.2.2"))
 
     def test_major_1_rejected(self):
         """v1 payload is rejected at runtime."""
