@@ -56,15 +56,17 @@ _VITAL_REQUIRED_FIELDS = [
 # All property names permitted by the v2 contract (additionalProperties: false).
 _VITAL_ALLOWED_FIELDS: frozenset = frozenset(_VITAL_REQUIRED_FIELDS)
 
-# Valid numeric ranges for vital signs (field: (min, max))
+# Physiological plausibility limits (field: (min, max), inclusive). Reject only values that
+# cannot be a real measurement. Source of truth: medtech-telemetry-contract
+# docs/adr/0002-vitals-validity-ranges.md; keep in step with it.
 _VITAL_RANGES: Dict[str, tuple] = {
-    "hr": (30.0, 180.0),
-    "bp_sys": (60.0, 200.0),
-    "bp_dia": (30.0, 130.0),
-    "o2_sat": (50.0, 100.0),
-    "temperature": (32.0, 42.0),
-    "respiratory_rate": (5.0, 60.0),
-    "wbc": (0.5, 100.0),
+    "hr": (20.0, 300.0),
+    "bp_sys": (30.0, 300.0),
+    "bp_dia": (10.0, 200.0),
+    "o2_sat": (30.0, 100.0),
+    "temperature": (25.0, 45.0),
+    "respiratory_rate": (2.0, 80.0),
+    "wbc": (0.1, 500.0),
     "lactate": (0.1, 30.0),
     "creatinine": (0.1, 30.0),
     "sirs_score": (0.0, 4.0),
