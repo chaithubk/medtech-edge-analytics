@@ -7,9 +7,9 @@
 # ============================================================================
 domain: vitals
 schema_file: vitals.schema.json
-current_version: "2.2.2"
-release_date: "2026-05-10"
-compatibility_class: PATCH
+current_version: "3.0.0"
+release_date: "2026-12-19"
+compatibility_class: BREAKING
 schema_stability: stable
 contract_status: production
 
@@ -17,6 +17,15 @@ contract_status: production
 # BREAKING CHANGES (from previous versions)
 # ============================================================================
 breaking_changes_from:
+  "2.2.3":
+    - type: bounds-narrowed
+      fields: [hr, bp_sys, bp_dia, o2_sat, temperature, respiratory_rate, wbc, lactate, creatinine]
+      breaking_since: "3.0.0"
+      description: Every numeric vital now has an inclusive minimum and maximum (docs/adr/0002-vitals-validity-ranges.md).
+      migration: |
+        Producers must emit values inside the limits; out-of-range payloads fail validation.
+        Consumers reject the whole message and never clamp. edge-analytics _VITAL_RANGES and
+        telemetry-cloud VITAL_RANGES must equal the schema bounds.
   "2.1.0": []
   "2.0.0":
     - type: field-added-required
@@ -46,7 +55,7 @@ deprecated_fields: []
 # CONSUMER COMPATIBILITY MATRIX
 # ============================================================================
 compatibility_matrix:
-  current_version: "2.2.2"
+  current_version: "3.0.0"
   payload_version_field: "string (SemVer format)"
   
   can_accept_older_payloads:
@@ -133,5 +142,5 @@ references:
   - "Changelog: CHANGELOG.md"
   - "Contract Lifecycle: docs/contract-lifecycle.md"
   - "JSON Schema Spec: https://json-schema.org/draft-07/"
-pinned_commit: "eee3b83a42b87890d3239c7742ceef69ad6ee38f"
-pinned_tag: v2.2.2
+pinned_commit: "fd8b2f97a2b60030fc3c53dcedeb1461acf0c615"
+pinned_tag: v3.0.0

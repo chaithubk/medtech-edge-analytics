@@ -56,47 +56,56 @@
     "hr": {
       "type": "number",
       "description": "Heart rate in beats per minute (bpm).",
-      "minimum": 0
+      "minimum": 20,
+      "maximum": 300
     },
     "bp_sys": {
       "type": "number",
       "description": "Systolic blood pressure in mmHg.",
-      "minimum": 0
+      "minimum": 30,
+      "maximum": 300
     },
     "bp_dia": {
       "type": "number",
       "description": "Diastolic blood pressure in mmHg.",
-      "minimum": 0
+      "minimum": 10,
+      "maximum": 200
     },
     "o2_sat": {
       "type": "number",
       "description": "Peripheral oxygen saturation as a percentage (SpO2, %).",
-      "minimum": 0,
+      "minimum": 30,
       "maximum": 100
     },
     "temperature": {
       "type": "number",
-      "description": "Body temperature in degrees Celsius (C)."
+      "description": "Body temperature in degrees Celsius (C).",
+      "minimum": 25,
+      "maximum": 45
     },
     "respiratory_rate": {
       "type": "number",
       "description": "Respiratory rate in breaths per minute (breaths/min).",
-      "minimum": 0
+      "minimum": 2,
+      "maximum": 80
     },
     "wbc": {
       "type": "number",
       "description": "White blood cell count in thousands per microliter (10^3/uL).",
-      "minimum": 0
+      "minimum": 0.1,
+      "maximum": 500
     },
     "lactate": {
       "type": "number",
       "description": "Blood lactate level in millimoles per litre (mmol/L).",
-      "minimum": 0
+      "minimum": 0.1,
+      "maximum": 30
     },
     "creatinine": {
       "type": "number",
       "description": "Serum creatinine in milligrams per decilitre (mg/dL). Elevated values indicate organ dysfunction.",
-      "minimum": 0
+      "minimum": 0.1,
+      "maximum": 30
     },
     "altered_mentation": {
       "type": "boolean",
@@ -117,7 +126,7 @@
     "sepsis_stage": {
       "type": "string",
       "enum": ["none", "sirs", "sepsis", "septic_shock"],
-      "description": "Algorithmic sepsis classification derived from vitals and lab values."
+      "description": "Simplified, illustrative sepsis staging derived from synthetic vitals and lab values. Not a Sepsis-3 implementation and not for clinical use."
     },
     "sepsis_onset_ts": {
       "oneOf": [
