@@ -1,8 +1,10 @@
 name: Smoke Test
 description: >
-  Start medtech-vitals-publisher (which bundles a Mosquitto broker) and
+  Start a Mosquitto broker, replay contract-fixture vitals with a local stub
+  (tests/smoke/stub_publisher.py, using this repo's pinned contract) and run
   medtech-edge-analytics on a shared network, then verify that a prediction
-  arrives on the MQTT predictions topic.
+  arrives on the MQTT predictions topic. No other service's image is pulled;
+  cross-service compatibility is covered by medtech-platform E2E.
 
 inputs:
   image:
@@ -10,8 +12,8 @@ inputs:
     required: true
   registry-token:
     description: >
-      GHCR personal-access / GITHUB_TOKEN used to pull images from GHCR.
-      Leave empty (default) when the analytics image is already loaded locally.
+      GHCR token, only needed when the image under test is a GHCR reference
+      (release smoke test). Leave empty when the image is already loaded locally.
     required: false
     default: ''
 
@@ -30,25 +32,22 @@ runs:
       shell: bash
       run: docker network create smoke-net
 
-    - name: Start vitals publisher (bundles Mosquitto broker)
+    - name: Start Mosquitto broker
       shell: bash
       run: |
         docker run -d \
-          --name medtech-vitals-publisher \
+          --name smoke-broker \
           --network smoke-net \
-          -e SCENARIO=healthy \
-          -e LOGLEVEL=INFO \
-          ghcr.io/chaithubk/medtech-vitals-publisher:latest
+          -v "$GITHUB_WORKSPACE/tests/smoke/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
+          eclipse-mosquitto:2
 
-    - name: Wait for publisher's MQTT broker to be ready
+    - name: Wait for broker to be ready
       shell: bash
       run: |
-        echo "Waiting for Mosquitto inside medtech-vitals-publisher (timeout 30s)..."
         timeout 30 bash -c \
-          'until docker exec medtech-vitals-publisher \
-              mosquitto_pub -h localhost -p 1883 -t smoke/ping -m ping 2>/dev/null; do
+          'until docker exec smoke-broker mosquitto_pub -h localhost -t smoke/ping -m ping 2>/dev/null; do
              echo "  broker not ready yet, retrying..."
-             sleep 2
+             sleep 1
            done'
         echo "Broker is ready."
 
@@ -58,7 +57,7 @@ runs:
         docker run -d \
           --name medtech-edge \
           --network smoke-net \
-          -e MQTT_BROKER=medtech-vitals-publisher \
+          -e MQTT_BROKER=smoke-broker \
           -e MQTT_PORT=1883 \
           -e MODEL_PATH=models/imx8-compatible-sepsis.tflite \
           -e LOGLEVEL=INFO \
@@ -75,13 +74,25 @@ runs:
            done'
         echo "Container is healthy."
 
+    - name: Start contract-fixture vitals stub
+      shell: bash
+      run: |
+        docker run -d \
+          --name smoke-stub \
+          --network smoke-net \
+          -v "$GITHUB_WORKSPACE/tests/smoke/stub_publisher.py:/smoke/stub_publisher.py:ro" \
+          -v "$GITHUB_WORKSPACE/tests/fixtures/sample_vitals.json:/smoke/sample_vitals.json:ro" \
+          -e MQTT_BROKER=smoke-broker \
+          --entrypoint python \
+          ${{ inputs.image }} /smoke/stub_publisher.py
+
     - name: Verify a prediction arrives on the MQTT predictions topic
       shell: bash
       run: |
         echo "Subscribing to medtech/predictions/sepsis — waiting up to 60 s for one message..."
         timeout 60 docker exec medtech-edge \
           mosquitto_sub \
-            -h medtech-vitals-publisher \
+            -h smoke-broker \
             -p 1883 \
             -t medtech/predictions/sepsis \
             -C 1
@@ -105,8 +116,10 @@ runs:
       if: ${{ failure() }}
       shell: bash
       run: |
-        echo "=== medtech-vitals-publisher logs ==="
-        docker logs medtech-vitals-publisher 2>&1 || true
+        echo "=== smoke-stub logs ==="
+        docker logs smoke-stub 2>&1 || true
+        echo "=== smoke-broker logs ==="
+        docker logs smoke-broker 2>&1 || true
         echo "=== medtech-edge logs ==="
         docker logs medtech-edge 2>&1 || true
 
@@ -114,5 +127,5 @@ runs:
       if: ${{ always() }}
       shell: bash
       run: |
-        docker rm -f medtech-edge medtech-vitals-publisher || true
+        docker rm -f medtech-edge smoke-stub smoke-broker || true
         docker network rm smoke-net || true
