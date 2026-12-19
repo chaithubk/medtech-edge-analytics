@@ -99,12 +99,12 @@ class TestMqttPayload:
         # version field is preserved in the returned dict after unknown-fields pass
         assert vital["version"] == f"{MAJOR}.1.0"
 
-    def test_parse_vital_legacy_version_accepted(self):
-        """Legacy two-part '2.0' version is accepted with a deprecation warning."""
+    def test_parse_vital_two_part_version_rejected(self):
+        """Two-part versions are no longer accepted (ADR 0003: strict MAJOR.MINOR.PATCH)."""
         data = json.loads(self.VALID_VITAL)
         data["version"] = f"{MAJOR}.0"
-        vital = mqtt_payload.parse_vital(json.dumps(data))
-        assert vital["version"] == f"{MAJOR}.0"
+        with pytest.raises(ValueError, match="version mismatch"):
+            mqtt_payload.parse_vital(json.dumps(data))
 
     def test_parse_vital_schema_version_alias_rejected(self):
         """schema_version alias is not supported; payload must use the 'version' key."""
@@ -130,6 +130,7 @@ class TestMqttPayload:
         so the pipeline keeps running when a producer is upgraded before this consumer.
         """
         data = json.loads(self.VALID_VITAL)
+        data["version"] = f"{MAJOR}.99.0"
         data["new_field_from_minor_upgrade"] = "some_value"
         vital = mqtt_payload.parse_vital(json.dumps(data))
         # Unknown field is stripped, all required fields are preserved

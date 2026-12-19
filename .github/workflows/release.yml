@@ -192,7 +192,9 @@ jobs:
             fi
           }
 
+          contract_version="$(python3 -c "import json;print(json.load(open('contracts/vitals/contract-pin.json'))['tag'].lstrip('v'))")"
           printf -- "## What's Changed in %s (%s)\n\n" "$new_version" "$(date -u +%F)" > "$changelog_file"
+          printf -- 'Contract: %s\n\n' "$contract_version" >> "$changelog_file"
           append_section "🚀 New Features" "$feat_file"
           append_section "🐛 Bug Fixes" "$fix_file"
           append_section "🔧 Maintenance" "$maintenance_file"
@@ -261,6 +263,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Read pinned contract version
+        id: contract
+        run: |
+          echo "version=$(python3 -c "import json;print(json.load(open('contracts/vitals/contract-pin.json'))['tag'].lstrip('v'))")" >> "$GITHUB_OUTPUT"
+
       - name: Build and push image
         uses: docker/build-push-action@v5
         with:
@@ -275,6 +282,7 @@ jobs:
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.release.outputs.new_version }}
             org.opencontainers.image.revision=${{ github.sha }}
+            org.medtech.contract.version=${{ steps.contract.outputs.version }}
 
   # ─────────────────────────────────────────────────────────────────────────────
   # Smoke-test the published GHCR image end-to-end.

@@ -1,9 +1,8 @@
 """Contract compatibility utilities for the telemetry schema.
 
 Provides helpers for:
-- Parsing SemVer version strings.
-- Checking whether an incoming payload version is compatible with the pinned
-  contract (same MAJOR, any MINOR/PATCH).
+- Resolving the pinned contract version. The payload version rule itself is in
+  ``src/utils/contract_version.py`` (shared helper, ADR 0003).
 - Loading the vendored contract manifest (YAML).
 - Assessing upgrade safety when bumping the pinned contract tag.
 
@@ -14,21 +13,14 @@ Usage example (upgrade safety check)::
     result = check_upgrade_safety(from_version="2.1.0")
     if not result["safe"]:
         raise RuntimeError(f"BREAKING contract upgrade: {result['actions_required']}")
-
-Runtime version compatibility check::
-
-    from src.utils.contract_compat import is_compatible_version
-
-    if not is_compatible_version(payload.get("version", "")):
-        raise ValueError("Incompatible payload version")
 """
 
 import json
 import os
 import pathlib
-import re
-from typing import Any, Dict, List, Optional, Tuple, cast
+from typing import Any, Dict, List, Optional, cast
 
+from src.utils.contract_version import pin_version_from_tag
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -96,10 +88,8 @@ def _load_pinned_contract_version() -> str:
         try:
             data = json.loads(_CONTRACT_PIN_PATH.read_text(encoding="utf-8"))
             tag = str(data.get("tag", "")).strip()
-            if tag.startswith("v"):
-                return tag[1:]
             if tag:
-                return tag
+                return pin_version_from_tag(tag)
         except (json.JSONDecodeError, OSError):
             logger.warning("Failed to parse %s; falling back to manifest.", _CONTRACT_PIN_PATH)
 
@@ -134,104 +124,8 @@ def _load_pinned_contract_version() -> str:
 # Pinned contract version for this consumer revision.
 PINNED_CONTRACT_VERSION = _load_pinned_contract_version()
 
-_SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-
-# Legacy two-part version "2.0" accepted for backward compat during migration.
-_LEGACY_2PART_RE = re.compile(r"^(\d+)\.(\d+)$")
-
 # Environment variable to override the manifest path (mirrors the schema loader pattern).
 _MANIFEST_ENV_VAR = "MEDTECH_VITALS_MANIFEST"
-
-
-# ---------------------------------------------------------------------------
-# SemVer helpers
-# ---------------------------------------------------------------------------
-
-
-def parse_semver(version: str) -> Tuple[int, int, int]:
-    """Parse a SemVer string into ``(major, minor, patch)`` integers.
-
-    Args:
-        version: Version string in ``MAJOR.MINOR.PATCH`` format.
-
-    Returns:
-        Tuple ``(major, minor, patch)``.
-
-    Raises:
-        ValueError: If the string is not valid ``MAJOR.MINOR.PATCH`` SemVer.
-    """
-    m = _SEMVER_RE.match(version)
-    if not m:
-        raise ValueError(
-            f"Invalid SemVer format: '{version}'. Expected MAJOR.MINOR.PATCH (e.g. '2.0.0')."
-        )
-    return int(m.group(1)), int(m.group(2)), int(m.group(3))
-
-
-def is_compatible_version(
-    payload_version: object,
-    pinned_version: str = PINNED_CONTRACT_VERSION,
-) -> bool:
-    """Return ``True`` if ``payload_version`` is compatible with ``pinned_version``.
-
-    Compatibility rules:
-
-    - **Exact match** → always compatible.
-    - **Same MAJOR, any MINOR/PATCH** → compatible (backward-compatible additions
-      are safe; consumer ignores unknown fields at runtime).
-    - **Different MAJOR** → incompatible (BREAKING change).
-    - **Legacy two-part format** (e.g. ``"2.0"``) → accepted as ``"2.0.0"``
-      during the migration window; emits a deprecation warning.
-
-    Args:
-        payload_version: Version string from the incoming payload.
-        pinned_version:  Pinned contract version to compare against
-                         (defaults to :data:`PINNED_CONTRACT_VERSION`).
-
-    Returns:
-        ``True`` if the payload can be safely processed.
-    """
-    if payload_version == pinned_version:
-        return True
-
-    # Reject missing or non-string versions explicitly.  This keeps caller
-    # behaviour predictable (False/incompatible) instead of raising TypeError.
-    if not isinstance(payload_version, str):
-        logger.warning(
-            "Payload version has invalid type %s (value=%r) — treating as incompatible.",
-            type(payload_version).__name__,
-            payload_version,
-        )
-        return False
-
-    # Normalise legacy two-part format "M.N" → "M.N.0"
-    legacy_m = _LEGACY_2PART_RE.match(payload_version or "")
-    normalised = payload_version
-    if legacy_m:
-        normalised = f"{legacy_m.group(1)}.{legacy_m.group(2)}.0"
-        logger.warning(
-            "Payload uses legacy two-part version '%s'. "
-            "Normalised to '%s' for compatibility check. "
-            "Producers should emit full SemVer (e.g. '2.0.0').",
-            payload_version,
-            normalised,
-        )
-
-    try:
-        p_major, _p_minor, _p_patch = parse_semver(normalised)
-        pin_major, _pin_minor, _pin_patch = parse_semver(pinned_version)
-    except ValueError:
-        logger.warning(
-            "Cannot parse version string '%s' — treating as incompatible.",
-            payload_version,
-        )
-        return False
-
-    if p_major != pin_major:
-        return False  # Different MAJOR → BREAKING
-
-    # Same MAJOR: any MINOR / PATCH is backward-compatible for the consumer.
-    return True
 
 
 # ---------------------------------------------------------------------------
