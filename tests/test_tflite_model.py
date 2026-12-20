@@ -1,4 +1,4 @@
-"""Tests for TFLite model wrapper."""
+"""Tests for the LiteRT model wrapper."""
 
 import time
 
@@ -68,44 +68,25 @@ class TestTFLiteModel:
 
 
 class TestRuntimeSelection:
-    @staticmethod
-    def _fake_runtime(monkeypatch, package: str, interpreter: object = None) -> object:
-        """Install a fake ``<package>.interpreter`` module; ``None`` makes its import fail."""
-        import sys
-        import types
+    def test_uses_builtin_kernels_without_default_delegates(self, monkeypatch):
+        """Hosts must score like the device, whose LiteRT build has no XNNPACK."""
+        import ai_edge_litert.interpreter as litert
 
-        if interpreter is None:
-            monkeypatch.setitem(sys.modules, package, None)
-            monkeypatch.setitem(sys.modules, f"{package}.interpreter", None)
-            return None
-        fake_interp = types.ModuleType(f"{package}.interpreter")
-        fake_interp.Interpreter = interpreter  # type: ignore[attr-defined]
-        monkeypatch.setitem(sys.modules, package, types.ModuleType(package))
-        monkeypatch.setitem(sys.modules, f"{package}.interpreter", fake_interp)
-        return interpreter
-
-    def test_prefers_ai_edge_litert(self, monkeypatch):
         from src.inference import tflite_model
 
-        litert = self._fake_runtime(monkeypatch, "ai_edge_litert", object())
-        self._fake_runtime(monkeypatch, "tflite_runtime", object())
-        assert tflite_model._interpreter_class() is litert
+        captured = {}
 
-    def test_falls_back_to_tflite_runtime(self, monkeypatch):
-        from src.inference import tflite_model
+        class FakeInterpreter:
+            def __init__(self, model_path, experimental_op_resolver_type):
+                captured["path"] = model_path
+                captured["resolver"] = experimental_op_resolver_type
 
-        self._fake_runtime(monkeypatch, "ai_edge_litert")
-        runtime = self._fake_runtime(monkeypatch, "tflite_runtime", object())
-        assert tflite_model._interpreter_class() is runtime
-
-    def test_no_runtime_raises(self, monkeypatch):
-        """tf.lite.Interpreter (deprecated) is never used as a fallback."""
-        from src.inference import tflite_model
-
-        self._fake_runtime(monkeypatch, "ai_edge_litert")
-        self._fake_runtime(monkeypatch, "tflite_runtime")
-        with pytest.raises(ImportError, match="No TFLite runtime found"):
-            tflite_model._interpreter_class()
+        monkeypatch.setattr(litert, "Interpreter", FakeInterpreter)
+        tflite_model.create_interpreter("m.tflite")
+        assert captured == {
+            "path": "m.tflite",
+            "resolver": litert.OpResolverType.BUILTIN_WITHOUT_DEFAULT_DELEGATES,
+        }
 
     def test_int8_quantize_roundtrip(self):
         from src.inference.tflite_model import _dequantize, _quantize
