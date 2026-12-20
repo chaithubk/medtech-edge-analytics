@@ -15,7 +15,7 @@ the model consumed by edge and Yocto builds.
 1. Generate synthetic FHIR data with Synthea (sepsis module only) into `data/raw_fhir/fhir/`.
 2. Flatten FHIR records into `data/processed/dataset.csv` via `src/flatten_fhir.py` (robust imputation).
 3. Train and validate model in `src/train_and_convert.py` (strict class-balance gate: aborts if only one class present).
-4. Quantize/export TensorFlow Lite model to `models/imx8-compatible-sepsis.tflite` (int8, NPU-compatible).
+4. Export with LiteRT tooling to `models/imx8-compatible-sepsis.tflite` (int8 in/out, NPU-compatible): Keras `Model.export(format="litert")` writes the float model, the LiteRT Quantizer (`static_wi8_ai8`) quantizes it with the representative set as one calibration batch, and the `ai_edge_litert` interpreter validates shape and dtypes. Training dependencies live in `requirements-train.txt` (TensorFlow + NumPy 2), separate from the runtime's `requirements.txt` (numpy<2, no TensorFlow).
 5. Publish reports and metadata (`pipeline_report.md`, `model_metadata.json`, logs).
 6. If model changed, CI commits updated model and creates model version tag.
 

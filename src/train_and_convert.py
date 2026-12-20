@@ -2,21 +2,32 @@
 """
 Hardware-optimized ML engine for i.MX 8 edge deployment.
 
-Trains a compact Keras model on scaled vital signs data and exports
-as fully integer-quantized TFLite binary for i.MX 8 NPU delegation.
+Trains a compact Keras model on scaled vital signs data and exports it as a
+fully integer-quantized LiteRT (.tflite) model for i.MX 8 NPU delegation.
+
+Export uses LiteRT tooling, not the deprecated ``tf.lite`` module:
+Keras ``Model.export(format="litert")`` writes the float model, the LiteRT
+Quantizer (``litert_quantizer``) applies int8 static quantization, and the
+``ai_edge_litert`` interpreter validates the result.
+
+TensorFlow, Keras and the quantizer are training-only dependencies
+(requirements-train.txt). They are imported lazily so dataset loading and its
+runtime-parity tests work with the runtime requirements alone.
 """
 
 import shutil
 import sys
+import tempfile
 from pathlib import Path
-from typing import Iterator, Tuple, cast
+from typing import TYPE_CHECKING, Any, Dict, List, Tuple, cast
 
 import numpy as np
 import pandas as pd
-import tensorflow as tf
 from numpy.typing import NDArray
 from sklearn.utils.class_weight import compute_class_weight
-from tensorflow import keras
+
+if TYPE_CHECKING:
+    import keras
 
 # Run as `python src/train_and_convert.py`: make the repo root importable so the
 # trainer shares the runtime's normalization instead of duplicating constants.
@@ -34,6 +45,8 @@ TFLITE_ALIAS_PATHS = (MODEL_DIR / "sepsis_model.tflite", MODEL_DIR / "sepsis_mod
 RUNTIME_FEATURE_COUNT = 20
 
 REPRESENTATIVE_DATASET_SIZE = 100
+# Signature the Keras LiteRT export writes; calibration data is keyed by it.
+EXPORT_SIGNATURE = "serving_default"
 BATCH_SIZE = 32
 EPOCHS = 50
 RANDOM_SEED = 42
@@ -214,7 +227,7 @@ def load_dataset() -> Tuple[pd.DataFrame, object, object]:  # type: ignore
         return df, X, y
 
 
-def build_model(input_shape: int) -> keras.Model:
+def build_model(input_shape: int) -> "keras.Model":
     """
     Build compact Sequential model optimized for edge deployment.
 
@@ -229,9 +242,11 @@ def build_model(input_shape: int) -> keras.Model:
     Returns:
         Compiled Keras Sequential model
     """
+    import keras
+
     model = keras.Sequential(
         [
-            keras.layers.Input(shape=(input_shape,), dtype=tf.float32),
+            keras.layers.Input(shape=(input_shape,), dtype="float32"),
             keras.layers.Dense(32, activation="relu", name="dense_1"),
             keras.layers.Dense(16, activation="relu", name="dense_2"),
             keras.layers.Dense(8, activation="relu", name="dense_3"),
@@ -253,29 +268,32 @@ def build_model(input_shape: int) -> keras.Model:
     return model
 
 
-def representative_dataset_gen(
-    X_representative: np.ndarray,
-) -> Iterator[list[np.ndarray]]:
+def calibration_data(
+    X_representative: np.ndarray, input_name: str
+) -> Dict[str, List[Dict[str, np.ndarray]]]:
     """
-    Generator for representative dataset during quantization calibration.
+    Build LiteRT Quantizer calibration data for the exported signature.
 
-    This function feeds scaled training data into the TFLiteConverter
-    for 8-bit integer calibration. Each yielded batch must be a tuple
-    containing numpy arrays matching the model's input specification.
+    The quantizer folds each sample's min/max into an exponential moving
+    average (``qsv_utils.moving_average_update``, smoothing 0.95). Feeding the
+    representative set one row at a time would shrink activation ranges toward
+    the typical sample and clip outliers, e.g. the int8 input range. One batch
+    holding every representative row yields the true min/max, the same ranges
+    the legacy ``tf.lite`` converter derived.
 
     Args:
-        X_representative: Numpy array of representative samples (float32)
+        X_representative: Representative samples, already normalized.
+        input_name: Input tensor name of the exported signature.
 
-    Yields:
-        Tuples containing single batches as float32 arrays
+    Returns:
+        ``{signature: [{input_name: float32 batch}]}``
     """
-    for i in range(0, len(X_representative), BATCH_SIZE):
-        batch = X_representative[i : i + BATCH_SIZE].astype(np.float32)
-        yield [batch]
+    batch = np.ascontiguousarray(X_representative, dtype=np.float32)
+    return {EXPORT_SIGNATURE: [{input_name: batch}]}
 
 
 def train_model(
-    model: keras.Model,
+    model: "keras.Model",
     X_train: np.ndarray,
     y_train: np.ndarray,
 ) -> None:
@@ -308,47 +326,84 @@ def train_model(
     )
 
 
-def export_tflite_int8(
-    model: keras.Model,
+def export_litert_int8(
+    model: "keras.Model",
     X_representative: np.ndarray,
     output_path: Path,
-) -> None:
+) -> bytes:
     """
-    Export model as fully integer-quantized TFLite binary for i.MX 8.
+    Export a fully integer-quantized LiteRT model for i.MX 8.
 
-    Configuration:
-    - TFLITE_BUILTIN_INT8: Forces 8-bit integer ops
-    - inference_input_type: tf.int8 (explicit 8-bit integer inputs)
-    - inference_output_type: tf.int8 (explicit 8-bit integer outputs)
-    - representative_dataset: Calibration data for quantization ranges
+    1. ``model.export(format="litert")`` writes the float32 model.
+    2. LiteRT Quantizer recipe ``static_wi8_ai8`` quantizes weights and
+       activations to int8 and makes the model input and output int8, which
+       integer-only NPUs require.
+    3. Calibration uses the representative set as one batch (see
+       ``calibration_data``).
 
     Args:
         model: Trained Keras model
-        X_representative: Data for quantization calibration
-        output_path: Path to save .tflite file
+        X_representative: Normalized data for quantization calibration
+        output_path: Path to save the .tflite file
+
+    Returns:
+        The quantized model flatbuffer.
     """
-    converter = tf.lite.TFLiteConverter.from_keras_model(model)
+    from ai_edge_litert.interpreter import Interpreter
+    from litert_quantizer import quantizer, recipe
 
-    converter.optimizations = [tf.lite.Optimize.DEFAULT]
-    converter.representative_dataset = lambda: representative_dataset_gen(X_representative)
-    converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
-    converter.inference_input_type = tf.int8
-    converter.inference_output_type = tf.int8
+    with tempfile.TemporaryDirectory() as tmp:
+        float_path = Path(tmp) / "float.tflite"
+        model.export(str(float_path), format="litert", verbose=False)
 
-    tflite_model = converter.convert()
+        signature = Interpreter(model_path=str(float_path)).get_signature_list()
+        input_name = signature[EXPORT_SIGNATURE]["inputs"][0]
+
+        qt = quantizer.Quantizer(str(float_path), recipe.static_wi8_ai8())
+        qsvs = qt.calibrate(calibration_data(X_representative, input_name))
+        quantized: bytes = bytes(qt.quantize(qsvs, enable_progress_report=False).quantized_model)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, "wb") as f:
-        f.write(tflite_model)
+    output_path.write_bytes(quantized)
 
     print(f"Exported fully integer-quantized model to {output_path}")
-    print(f"Model size: {len(tflite_model) / 1024:.2f} KB")
+    print(f"Model size: {len(quantized) / 1024:.2f} KB")
+    return quantized
+
+
+def validate_exported_model(path: Path) -> Dict[str, Any]:
+    """
+    Load the exported model with the LiteRT interpreter and check its I/O.
+
+    Raises:
+        ValueError: If the input shape differs from the runtime feature vector
+            or the model is not int8 in and out.
+
+    Returns:
+        The interpreter's input and output details.
+    """
+    from ai_edge_litert.interpreter import Interpreter
+
+    interpreter = Interpreter(model_path=str(path))
+    interpreter.allocate_tensors()
+    input_detail = interpreter.get_input_details()[0]
+    output_detail = interpreter.get_output_details()[0]
+
+    if tuple(input_detail["shape"]) != (1, RUNTIME_FEATURE_COUNT):
+        raise ValueError(f"FATAL: exported model input shape {input_detail['shape']}")
+    if input_detail["dtype"] != np.int8 or output_detail["dtype"] != np.int8:
+        raise ValueError(
+            f"FATAL: exported model I/O must be int8, got "
+            f"{input_detail['dtype'].__name__}/{output_detail['dtype'].__name__}"
+        )
+    return {"input": input_detail, "output": output_detail}
 
 
 def main():
     """Main training and export pipeline."""
-    np.random.seed(RANDOM_SEED)
-    tf.random.set_seed(RANDOM_SEED)
+    import keras
+
+    keras.utils.set_random_seed(RANDOM_SEED)
 
     print("Loading preprocessed dataset...")
     df, X, y = load_dataset()
@@ -412,23 +467,15 @@ def main():
     X_representative = X[representative_indices]
     print(f"Calibration samples: {len(X_representative)}")
 
-    print("\nExporting fully integer-quantized TFLite model for i.MX 8...")
-    export_tflite_int8(model, X_representative, TFLITE_OUTPUT_PATH)
+    print("\nExporting fully integer-quantized LiteRT model for i.MX 8...")
+    export_litert_int8(model, X_representative, TFLITE_OUTPUT_PATH)
 
-    print("\nValidating TFLite interpreter...")
-    interpreter = tf.lite.Interpreter(str(TFLITE_OUTPUT_PATH))
-    interpreter.allocate_tensors()
-
-    input_details = interpreter.get_input_details()
-    output_details = interpreter.get_output_details()
-
-    print(f"  Input dtype: {input_details[0]['dtype'].__name__}")
-    print(f"  Output dtype: {output_details[0]['dtype'].__name__}")
-    print(f"  Input quantization: {input_details[0].get('quantization', {})}")
-    print(f"  Output quantization: {output_details[0].get('quantization', {})}")
-
-    if tuple(input_details[0]["shape"]) != (1, RUNTIME_FEATURE_COUNT):
-        raise ValueError(f"FATAL: exported model input shape {input_details[0]['shape']}")
+    print("\nValidating with the LiteRT interpreter...")
+    details = validate_exported_model(TFLITE_OUTPUT_PATH)
+    print(f"  Input dtype: {details['input']['dtype'].__name__}")
+    print(f"  Output dtype: {details['output']['dtype'].__name__}")
+    print(f"  Input quantization: {details['input']['quantization']}")
+    print(f"  Output quantization: {details['output']['quantization']}")
 
     for alias in TFLITE_ALIAS_PATHS:
         shutil.copyfile(TFLITE_OUTPUT_PATH, alias)
