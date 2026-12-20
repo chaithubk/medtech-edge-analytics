@@ -68,14 +68,17 @@ def test_missing_dataset_without_sources_raises(dataset, monkeypatch):
         tc.load_dataset()
 
 
-def test_representative_dataset_batches():
+def test_calibration_data_is_one_float32_batch():
     X = np.ones((70, tc.RUNTIME_FEATURE_COUNT), dtype=np.float64)
-    batches = list(tc.representative_dataset_gen(X))
-    assert [b[0].shape[0] for b in batches] == [32, 32, 6]
-    assert batches[0][0].dtype == np.float32
+    data = tc.calibration_data(X, "keras_tensor")
+    assert list(data) == [tc.EXPORT_SIGNATURE]
+    (sample,) = data[tc.EXPORT_SIGNATURE]
+    assert sample["keras_tensor"].shape == (70, tc.RUNTIME_FEATURE_COUNT)
+    assert sample["keras_tensor"].dtype == np.float32
 
 
 def test_build_model_input_shape():
+    pytest.importorskip("keras")
     model = tc.build_model(tc.RUNTIME_FEATURE_COUNT)
     assert model.input_shape == (None, tc.RUNTIME_FEATURE_COUNT)
     assert model.output_shape == (None, 1)
