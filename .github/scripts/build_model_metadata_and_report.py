@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-import tensorflow as tf
+from ai_edge_litert.interpreter import Interpreter
 
 model_path = Path("models/imx8-compatible-sepsis.tflite")
 train_script = Path("src/train_and_convert.py")
@@ -27,7 +27,7 @@ for node in tree.body:
             }:
                 constants[target.id] = ast.literal_eval(node.value)
 
-interpreter = tf.lite.Interpreter(model_path=str(model_path))
+interpreter = Interpreter(model_path=str(model_path))
 interpreter.allocate_tensors()
 input_details = interpreter.get_input_details()[0]
 output_details = interpreter.get_output_details()[0]
@@ -40,7 +40,7 @@ if not isinstance(output_details, dict):
 
 model_bytes = model_path.read_bytes()
 size_bytes = len(model_bytes)
-# Flexible regex to extract all metrics from TensorFlow epoch lines
+# Flexible regex to extract all metrics from Keras epoch lines
 metric_regex = re.compile(r"([a-zA-Z0-9_]+): ([0-9.eE+-]+)")
 parsed_metrics = {}
 if train_log_path.exists():
@@ -118,7 +118,7 @@ report = f"""# Synthea Sepsis Training Report
 ## Training Results
 {training_results_md if training_results_md else '- No metrics parsed from log'}
 
-## Quantization Validation (TFLite)
+## Quantization Validation (LiteRT)
 - Input dtype: `{quantization.get('input_dtype', '')}`
 - Output dtype: `{quantization.get('output_dtype', '')}`
 - Input quantization: `{quantization.get('input_quantization', '')}`

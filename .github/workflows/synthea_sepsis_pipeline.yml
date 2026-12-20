@@ -88,7 +88,7 @@ jobs:
       - name: Process sample data (fallback for zero-sepsis Synthea)
         run: python src/process_fallback.py
 
-      - name: Train model and export TFLite
+      - name: Train model and export LiteRT model
         run: |
           mkdir -p artifacts/reports
           python src/train_and_convert.py 2>&1 | tee artifacts/reports/train_and_convert.log
@@ -112,7 +112,7 @@ jobs:
             cat artifacts/reports/retrain_summary.md
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload TFLite artifact
+      - name: Upload model artifact
         uses: actions/upload-artifact@v4
         with:
           name: sepsis-training-bundle
