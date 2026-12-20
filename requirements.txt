@@ -1,7 +1,7 @@
 # Core dependencies - Python 3.11+ (3.10 resolves keras 3.12.x, which pip-audit flags)
 paho-mqtt>=1.6.1,<2.0.0
 numpy>=1.24.0,<2.0.0
-tensorflow>=2.15.0
+tensorflow>=2.15.0,<2.23  # tf.lite is deprecated since 2.20 and slated for removal
 pyyaml>=6.0
 pandas>=2.0.0
 scikit-learn>=1.3.0
