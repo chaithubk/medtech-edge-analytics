@@ -1,4 +1,4 @@
-"""Sepsis risk scoring using TFLite model and engineered features."""
+"""Sepsis risk scoring using a LiteRT model and engineered features."""
 
 import time
 from typing import TYPE_CHECKING
@@ -102,7 +102,7 @@ def _classify_risk(risk_score: float) -> str:
 
 
 class SepsisScorer:
-    """Sepsis risk scoring using engineered features and TFLite inference."""
+    """Sepsis risk scoring using engineered features and LiteRT inference."""
 
     def __init__(self, model: "TFLiteModel") -> None:
         """Initialize scorer with a loaded TFLiteModel.

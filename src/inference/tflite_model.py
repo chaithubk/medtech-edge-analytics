@@ -1,4 +1,4 @@
-"""TensorFlow Lite model inference wrapper."""
+"""LiteRT inference wrapper for the sepsis ``.tflite`` model."""
 
 import time
 from typing import Any, Dict, List, Optional
@@ -10,31 +10,21 @@ from src.utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-def _interpreter_class() -> Any:
-    """Return the LiteRT/TFLite Interpreter class.
+def create_interpreter(model_path: str) -> Any:
+    """Return a LiteRT interpreter for ``model_path`` using the builtin kernels only.
 
-    Prefers ``ai_edge_litert`` (LiteRT, the supported successor to TFLite) on dev,
-    CI and container hosts, then ``tflite_runtime`` (the runtime the Yocto image
-    ships via python3-tensorflow-lite). Both load the same ``.tflite`` flatbuffer
-    and expose the same Interpreter API. ``tf.lite.Interpreter`` is deprecated
-    since TF 2.20 and is intentionally not used.
+    ``ai_edge_litert`` is the runtime on every target: the PyPI wheel on dev, CI and
+    container hosts, and the ``python3-ai-edge-litert`` package on the device image
+    (device-os ADR-007). The wheel applies the XNNPACK delegate by default; the device
+    build has no XNNPACK, so ``BUILTIN_WITHOUT_DEFAULT_DELEGATES`` makes hosts score
+    exactly as the device does.
     """
-    try:
-        from ai_edge_litert.interpreter import Interpreter as LiteRTInterpreter
-    except ImportError:
-        pass
-    else:
-        return LiteRTInterpreter
-    try:
-        from tflite_runtime.interpreter import (  # type: ignore[import-not-found]
-            Interpreter as TFLiteRuntimeInterpreter,
-        )
-    except ImportError as exc:
-        raise ImportError(
-            "No TFLite runtime found: install ai-edge-litert (dev/CI) or "
-            "python3-tensorflow-lite (device image)"
-        ) from exc
-    return TFLiteRuntimeInterpreter
+    from ai_edge_litert.interpreter import Interpreter, OpResolverType
+
+    return Interpreter(
+        model_path=model_path,
+        experimental_op_resolver_type=OpResolverType.BUILTIN_WITHOUT_DEFAULT_DELEGATES,
+    )
 
 
 def _quantize(features: np.ndarray, detail: Dict[str, Any]) -> np.ndarray:
@@ -59,7 +49,7 @@ def _dequantize(output: np.ndarray, detail: Dict[str, Any]) -> np.ndarray:
 
 
 class TFLiteModel:
-    """TensorFlow Lite model inference wrapper."""
+    """LiteRT inference wrapper for a ``.tflite`` model file."""
 
     from typing import Any, Dict, List
 
@@ -75,17 +65,17 @@ class TFLiteModel:
         self._output_details: Optional[List[Dict[str, Any]]] = None
 
     def load(self) -> bool:
-        """Load TFLite model from file and allocate tensors.
+        """Load the model with LiteRT and allocate tensors.
 
         Returns:
             True if model loaded successfully, False otherwise.
         """
         try:
-            self._interpreter = _interpreter_class()(model_path=self._model_path)
+            self._interpreter = create_interpreter(self._model_path)
             self._interpreter.allocate_tensors()
             self._input_details = self._interpreter.get_input_details()
             self._output_details = self._interpreter.get_output_details()
-            logger.info("TFLite model loaded from %s", self._model_path)
+            logger.info("LiteRT model loaded from %s", self._model_path)
             return True
         except FileNotFoundError:
             logger.error("Model file not found: %s", self._model_path)

@@ -38,9 +38,9 @@ MODEL_AFFECTING_PATTERNS = [
     "BinaryCrossentropy",  # Loss function config
     "class_weight",  # Training logic
     "validation_split",  # Training data handling
-    "tf.lite.Optimize",  # Quantization changes
-    "inference_input_type",  # Quantization config
-    "inference_output_type",  # Quantization config
+    "litert_quantizer",  # Quantization changes
+    "static_wi8_ai8",  # Quantization recipe
+    "REPRESENTATIVE_DATASET_SIZE",  # Calibration set size
 ]
 
 

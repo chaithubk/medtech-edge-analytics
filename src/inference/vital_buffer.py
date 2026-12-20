@@ -138,7 +138,7 @@ class VitalBuffer:
         return self._size
 
     def get_all_features(self) -> np.ndarray:
-        """Return 20-feature vector shaped (1, 20) for TFLite model input.
+        """Return 20-feature vector shaped (1, 20) for LiteRT model input.
 
         Feature order (CRITICAL - must match model normalization constants):
           0-4:   hr_mean, hr_std, hr_min, hr_max, hr_trend

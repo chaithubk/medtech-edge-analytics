@@ -2,7 +2,7 @@
 
 > Educational project for learning and practising systems engineering, built on public standards with synthetic data only. Not a clinical device.
 
-Reads patient vitals from MQTT, scores sepsis risk with a TensorFlow Lite model, and publishes the result. It is the only writer on `medtech/predictions/sepsis` and `medtech/predictions/status`.
+Reads patient vitals from MQTT, scores sepsis risk with a LiteRT model (`.tflite`), and publishes the result. It is the only writer on `medtech/predictions/sepsis` and `medtech/predictions/status`.
 
 It is for development and evaluation. It must not be used as the basis for clinical decisions. The risk bands (LOW below 30, MODERATE 30 to 70, HIGH above 70) and model constants are illustrative demo values.
 
@@ -10,7 +10,7 @@ It is for development and evaluation. It must not be used as the basis for clini
 flowchart LR
     A["Vitals Publisher<br/>medtech/vitals/latest"] --> B["Vital buffer<br/>360 points"]
     B --> C["20 features"]
-    C --> D["TFLite model"]
+    C --> D["LiteRT model"]
     D --> E["Risk level"]
     E --> F["medtech/predictions/sepsis"]
 ```

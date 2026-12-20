@@ -1,6 +1,6 @@
 # Sepsis Model Artifact Guide
 
-This directory contains the deployable TensorFlow Lite model used by the edge
+This directory contains the deployable LiteRT model (`.tflite`) used by the edge
 inference service and Yocto images.
 
 ## Canonical Artifact

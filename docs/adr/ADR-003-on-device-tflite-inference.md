@@ -8,6 +8,7 @@
 | **Date** | 2026-05-13 |
 | **Deciders** | MedTech R&D, Systems Architect, Clinical Informatics Lead |
 | **Affected Repos** | `medtech-edge-analytics`, `medtech-device-os` |
+| **Amended** | 2026-12-20: the runtime is LiteRT (`ai_edge_litert`), the supported successor to TFLite; the `.tflite` model format is unchanged. The device build runs the builtin kernels without XNNPACK, and hosts use the same resolver. See [device-os ADR-007](https://github.com/chaithubk/medtech-device-os/blob/main/docs/adr/ADR-007-litert-device-runtime.md). |
 
 ---
 
@@ -79,7 +80,7 @@ The `MODEL_PATH` environment variable enables model updates without code changes
 - Deterministic < 100 ms inference latency, bounded and testable in CI
 - Alarm system operates fully offline — zero dependency on cloud availability
 - Model updates via `MODEL_PATH` without code change
-- ARM-optimized TFLite XNNPACK delegate provides NEON SIMD acceleration on production hardware
+- NEON-optimized builtin kernels (ruy) on ARM64; XNNPACK is not enabled on the device (amended 2026-12-20)
 - Small footprint enables deployment within Yocto image memory budget
 
 ### Negative

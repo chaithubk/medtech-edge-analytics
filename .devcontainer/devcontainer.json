@@ -1,5 +1,5 @@
 {
-  "name": "Edge Analytics (Python 3.11 + TensorFlow Lite)",
+  "name": "Edge Analytics (Python 3.11 + LiteRT)",
   "build": {
     "dockerfile": "Dockerfile",
     "context": ".."

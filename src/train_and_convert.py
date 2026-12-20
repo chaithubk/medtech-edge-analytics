@@ -232,7 +232,7 @@ def build_model(input_shape: int) -> "keras.Model":
     Build compact Sequential model optimized for edge deployment.
 
     Constraints:
-    - Uses only TFLite-delegable operations (relu, logistic)
+    - Uses only LiteRT builtin, NPU-delegable operations (relu, logistic)
     - Minimal parameters for efficient i.MX 8 execution
     - No batch normalization or custom activations
 
@@ -278,8 +278,8 @@ def calibration_data(
     average (``qsv_utils.moving_average_update``, smoothing 0.95). Feeding the
     representative set one row at a time would shrink activation ranges toward
     the typical sample and clip outliers, e.g. the int8 input range. One batch
-    holding every representative row yields the true min/max, the same ranges
-    the legacy ``tf.lite`` converter derived.
+    holding every representative row yields the true min/max of the calibration
+    set.
 
     Args:
         X_representative: Representative samples, already normalized.

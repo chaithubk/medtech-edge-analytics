@@ -109,7 +109,7 @@ def main():
     parser.add_argument(
         "--model-path",
         default=Config.MODEL_PATH,
-        help="Path to TFLite model",
+        help="Path to the LiteRT (.tflite) model",
     )
     parser.add_argument(
         "--mqtt-broker",
@@ -154,7 +154,7 @@ def main():
         logger.error("FATAL: %s", exc)
         sys.exit(1)
 
-    # Load TFLite model
+    # Load LiteRT model
     model = TFLiteModel(args.model_path)
     if not model.load():
         logger.warning(

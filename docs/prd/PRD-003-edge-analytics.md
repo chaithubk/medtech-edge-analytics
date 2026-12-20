@@ -18,13 +18,13 @@
 
 Sepsis is a time-critical condition. Every hour of delayed treatment increases mortality by approximately 7%. Traditional hospital workflows rely on clinicians to manually recognize early sepsis indicators — rising lactate, falling SpO₂, tachycardia — from multiple disconnected monitoring systems. This cognitive load, combined with the reality of busy ICU and ward environments, creates a window of preventable harm.
 
-**Automated on-device inference** closes this gap. By running a trained TensorFlow Lite sepsis risk model directly on the bedside device — without a round-trip to the cloud — the system can:
+**Automated on-device inference** closes this gap. By running a trained LiteRT sepsis risk model directly on the bedside device — without a round-trip to the cloud — the system can:
 1. Produce a risk score within 15-minute vitals windows
 2. Trigger an alarm condition in < 100 ms from inference invocation
 3. Operate fully offline (air-gapped ward, network failure, cloud outage)
 4. Protect patient data from leaving the device (HIPAA privacy-by-design)
 
-The **MedTech Edge Analytics** service is that on-device inference engine. It subscribes to the MQTT vitals topic, accumulates a feature window, invokes the TFLite model, and publishes a structured prediction payload on `medtech/predictions/sepsis`. Downstream consumers — the clinician dashboard and the cloud backend — act on this prediction without needing access to the raw vitals.
+The **MedTech Edge Analytics** service is that on-device inference engine. It subscribes to the MQTT vitals topic, accumulates a feature window, invokes the LiteRT model, and publishes a structured prediction payload on `medtech/predictions/sepsis`. Downstream consumers — the clinician dashboard and the cloud backend — act on this prediction without needing access to the raw vitals.
 
 ### Business & Clinical Value
 
@@ -51,7 +51,7 @@ The **MedTech Edge Analytics** service is that on-device inference engine. It su
 
 | Persona | Need |
 |---|---|
-| **Edge Analytics Engineer** | A lightweight, deployable TFLite inference service that runs within the Yocto device OS memory budget (< 256 MB RSS) |
+| **Edge Analytics Engineer** | A lightweight, deployable LiteRT inference service that runs within the Yocto device OS memory budget (< 256 MB RSS) |
 | **ML Engineer** | A model-swappable architecture: update `MODEL_PATH` to deploy a retrained `.tflite` without code changes |
 | **QA / Validation Engineer** | A deterministic inference pipeline that produces bit-identical outputs for identical inputs across device builds |
 
@@ -66,7 +66,7 @@ The **MedTech Edge Analytics** service is that on-device inference engine. It su
 
 ## 3. Product Vision
 
-> Deliver a deterministic, offline-capable, sub-100ms sepsis risk inference engine that runs entirely on the bedside device using TensorFlow Lite, so that clinicians receive timely, privacy-preserving early-warning alerts regardless of network state.
+> Deliver a deterministic, offline-capable, sub-100ms sepsis risk inference engine that runs entirely on the bedside device using LiteRT, so that clinicians receive timely, privacy-preserving early-warning alerts regardless of network state.
 
 ---
 
@@ -115,7 +115,7 @@ The service MUST subscribe to `medtech/vitals/latest` via MQTT on startup and va
 
 The service MUST maintain a rolling vitals window (minimum 1 sample, default window configurable via `WINDOW_SIZE`). Inference MUST be invoked on every new vitals sample after the window is populated.
 
-### FR-003: TFLite Inference
+### FR-003: LiteRT Inference
 
 The service MUST load `MODEL_PATH` at startup, fail fast if the model file is missing or corrupt, and invoke inference with < 100 ms wall-clock time on the target ARM64 hardware profile.
 

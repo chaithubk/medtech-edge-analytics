@@ -5,7 +5,7 @@
 **Name**: MedTech Edge Analytics  
 **Repository**: chaithubk/medtech-edge-analytics  
 **Owner**: krishna chaithanya balakavi  
-**Tech Stack**: Python 3.11, TensorFlow Lite, Paho MQTT, NumPy  
+**Tech Stack**: Python 3.11, LiteRT, Paho MQTT, NumPy  
 
 ## Business Context
 
@@ -16,7 +16,7 @@
 
 ## Technical Goals
 
-1. ✅ Load & run pre-trained TFLite sepsis model
+1. ✅ Load & run pre-trained LiteRT (`.tflite`) sepsis model
 2. ✅ Maintain 360-point vital history (1 hour rolling window)
 3. ✅ Extract sepsis risk features (20+ engineered features)
 4. ✅ Subscribe to vitals via MQTT, publish predictions
@@ -52,7 +52,7 @@
 3. **Lightweight**: <5MB model, low CPU usage
 4. **Interpretable**: Features explainable to clinicians
 5. **Robust**: Graceful degradation if model fails
-6. **Testable**: Mock TFLite for unit tests (no real model needed)
+6. **Testable**: Mock LiteRT for unit tests (no real model needed)
 
 ## Key Files
 
@@ -68,7 +68,7 @@
 - Vitals arrive every 10 seconds (consistent cadence)
 - Model is generated and updated by repository CI retraining pipeline
 - MQTT broker is available at localhost:1883
-- Python 3.11+ with NumPy, TensorFlow Lite Runtime
+- Python 3.11+ with NumPy, LiteRT (`ai-edge-litert`)
 - <100ms latency is acceptable for clinical workflows
 
 ## Constraints
