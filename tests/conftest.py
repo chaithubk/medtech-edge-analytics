@@ -101,7 +101,7 @@ def vital_sequence():
 
 @pytest.fixture
 def mock_tflite_model():
-    """Mock TFLite model."""
+    """Mock LiteRT model."""
     mock_model = MagicMock()
     mock_model.allocate_tensors = MagicMock()
     mock_model.get_input_details = MagicMock(return_value=[{"index": 0, "shape": (1, 20)}])

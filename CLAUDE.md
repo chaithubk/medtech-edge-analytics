@@ -1,6 +1,6 @@
 # CLAUDE.md: medtech-edge-analytics
 
-Python sepsis inference service (TFLite, NumPy). Consumes `medtech/vitals/latest`, single writer for `medtech/predictions/sepsis` and `medtech/predictions/status`.
+Python sepsis inference service (LiteRT, NumPy). Consumes `medtech/vitals/latest`, single writer for `medtech/predictions/sepsis` and `medtech/predictions/status`.
 
 ## Git, branch, commit and PR rules
 

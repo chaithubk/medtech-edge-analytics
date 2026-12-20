@@ -8,7 +8,7 @@ Moved from the root README. Repository layout, quality gates, tests, Docker and 
 - `src/mqtt/`: payload validation/serialization and MQTT client
 - `src/utils/`: configuration and logging helpers
 - `tests/`: unit and integration tests
-- `models/`: TFLite artifacts and model documentation
+- `models/`: LiteRT (`.tflite`) artifacts and model documentation
 - `tools/`: local developer and CI utility scripts
 
 

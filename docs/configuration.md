@@ -12,7 +12,7 @@ Environment variables are defined in `src/utils/config.py`.
 | `MQTT_PORT` | `1883` | MQTT broker port |
 | `MQTT_TOPIC_VITALS` | `medtech/vitals/latest` | Input telemetry topic |
 | `MQTT_TOPIC_PREDICTIONS` | `medtech/predictions/sepsis` | Output prediction topic |
-| `MODEL_PATH` | `models/imx8-compatible-sepsis.tflite` | Active TFLite artifact |
+| `MODEL_PATH` | `models/imx8-compatible-sepsis.tflite` | Active LiteRT model (`.tflite`) |
 | `BUFFER_SIZE` | `360` | Number of buffered vital samples |
 | `VITAL_INTERVAL_S` | `10` | Synthetic scenario publish interval |
 | `LOGLEVEL` | `INFO` | Logging level |
