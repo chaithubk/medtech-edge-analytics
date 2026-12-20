@@ -11,19 +11,30 @@ logger = get_logger(__name__)
 
 
 def _interpreter_class() -> Any:
-    """Return the TFLite Interpreter class.
+    """Return the LiteRT/TFLite Interpreter class.
 
-    Prefers ``tflite_runtime`` (the only runtime installed on the Yocto image via
-    python3-tensorflow-lite); falls back to full TensorFlow for dev and CI hosts.
+    Prefers ``ai_edge_litert`` (LiteRT, the supported successor to TFLite) on dev,
+    CI and container hosts, then ``tflite_runtime`` (the runtime the Yocto image
+    ships via python3-tensorflow-lite). Both load the same ``.tflite`` flatbuffer
+    and expose the same Interpreter API. ``tf.lite.Interpreter`` is deprecated
+    since TF 2.20 and is intentionally not used.
     """
     try:
-        from tflite_runtime.interpreter import Interpreter  # type: ignore[import-not-found]
-
-        return Interpreter
+        from ai_edge_litert.interpreter import Interpreter as LiteRTInterpreter
     except ImportError:
-        import tensorflow as tf
-
-        return tf.lite.Interpreter
+        pass
+    else:
+        return LiteRTInterpreter
+    try:
+        from tflite_runtime.interpreter import (  # type: ignore[import-not-found]
+            Interpreter as TFLiteRuntimeInterpreter,
+        )
+    except ImportError as exc:
+        raise ImportError(
+            "No TFLite runtime found: install ai-edge-litert (dev/CI) or "
+            "python3-tensorflow-lite (device image)"
+        ) from exc
+    return TFLiteRuntimeInterpreter
 
 
 def _quantize(features: np.ndarray, detail: Dict[str, Any]) -> np.ndarray:

@@ -12,6 +12,7 @@ dependencies = [
     "paho-mqtt>=1.6.1,<2.0.0",
     "numpy>=1.24.0,<2.0.0",
     "tensorflow>=2.15.0,<2.23",
+    "ai-edge-litert>=2.1.0,<3",
 ]
 
 [project.optional-dependencies]
