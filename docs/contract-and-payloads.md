@@ -42,6 +42,12 @@ Detailed upgrade and compatibility policy: `docs/contract-pinning.md`.
 |---|---|
 | Subscribe | `medtech/vitals/latest` |
 | Publish | `medtech/predictions/sepsis` |
+| Publish (retained, last will) | `medtech/predictions/status` |
+
+The status is published on every broker connection and on change. It is `ok`
+while predictions can be published and `degraded` otherwise, including after a
+clean shutdown. If the process dies, the broker publishes `degraded` as the last
+will; that message carries the service start time in `timestamp_ms`.
 
 ### Required input fields
 

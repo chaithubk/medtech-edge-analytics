@@ -272,13 +272,15 @@ class TestMQTTClient:
         client = MQTTClient("localhost", 1883)
         assert client.is_connected() is False
 
-    def test_connect_failure(self):
-        """Connect to non-existent broker should return False."""
+    def test_connect_while_broker_is_down_keeps_retrying(self):
+        """A refused first connection leaves the client disconnected but still trying."""
         client = MQTTClient("127.0.0.1", 19999, client_id="test-fail")
-        with patch.object(client._client, "connect", side_effect=ConnectionRefusedError("refused")):
-            result = client.connect()
-        assert result is False
-        assert client.is_connected() is False
+        assert client.connect() is True
+        try:
+            assert client.is_connected() is False
+            assert client._client._thread.is_alive()
+        finally:
+            client.disconnect()
 
     def test_subscribe_stores_callback(self):
         client = MQTTClient("localhost", 1883)

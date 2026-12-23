@@ -23,24 +23,35 @@ def _msg(topic, payload=b"{}"):
     return m
 
 
-def test_connect_succeeds_when_on_connect_fires(paho):
+def test_connect_starts_the_retrying_loop_and_returns(paho):
     client = mc.MQTTClient("broker", 1883)
-    paho.connect.side_effect = lambda *a, **k: client._on_connect(paho, None, {}, 0)
     assert client.connect() is True
-    assert client.is_connected()
+    paho.connect_async.assert_called_once_with("broker", 1883, keepalive=60)
+    paho.loop_start.assert_called_once_with()
+    paho.loop_stop.assert_not_called()
+    assert not client.is_connected()
 
 
-def test_connect_times_out_and_stops_loop(paho, monkeypatch):
-    monkeypatch.setattr(mc, "_CONNECT_TIMEOUT_S", 0)
+def test_connect_reports_invalid_settings(paho):
+    paho.connect_async.side_effect = ValueError("Invalid host.")
+    assert mc.MQTTClient("", 1883).connect() is False
+
+
+def test_last_will_is_retained(paho):
+    mc.MQTTClient("broker", 1883).set_last_will("t/status", "{}")
+    paho.will_set.assert_called_once_with("t/status", "{}", qos=1, retain=True)
+
+
+def test_on_connected_runs_on_every_connect_but_not_on_refusal(paho):
     client = mc.MQTTClient("broker", 1883)
-    assert client.connect() is False
-    paho.loop_stop.assert_called_once()
-
-
-def test_connect_exception_returns_false_even_if_loop_stop_fails(paho):
-    paho.connect.side_effect = OSError("refused")
-    paho.loop_stop.side_effect = RuntimeError("not started")
-    assert mc.MQTTClient("broker", 1883).connect() is False
+    calls = []
+    client.on_connected(lambda: calls.append(client.is_connected()))
+    client._on_connect(paho, None, {}, 5)
+    assert calls == []
+    client._on_connect(paho, None, {}, 0)
+    client._on_disconnect(paho, None, 1)
+    client._on_connect(paho, None, {}, 0)
+    assert calls == [True, True]
 
 
 def test_disconnect_paths(paho):
@@ -61,8 +72,23 @@ def test_subscribe_when_connected(paho):
     assert client.subscribe("a/d", print) is False
 
 
+def test_publish_is_dropped_not_queued_while_disconnected(paho):
+    assert mc.MQTTClient("broker", 1883).publish("t", "{}") is False
+    paho.publish.assert_not_called()
+
+
+def test_publish_can_wait_for_the_broker(paho):
+    client = mc.MQTTClient("broker", 1883)
+    client._connected = True
+    info = paho.publish.return_value = MagicMock(rc=mqtt.MQTT_ERR_SUCCESS)
+    assert client.publish("t", "{}", retain=True, wait_s=2.0) is True
+    paho.publish.assert_called_once_with("t", "{}", qos=1, retain=True)
+    info.wait_for_publish.assert_called_once_with(2.0)
+
+
 def test_publish_paths(paho):
     client = mc.MQTTClient("broker", 1883)
+    client._connected = True
     paho.publish.return_value = MagicMock(rc=mqtt.MQTT_ERR_SUCCESS)
     assert client.publish("t", "{}") is True
     paho.publish.return_value = MagicMock(rc=mqtt.MQTT_ERR_NO_CONN)

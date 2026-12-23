@@ -6,6 +6,7 @@ import signal
 import sys
 import threading
 import time
+from typing import Optional
 
 from src import sd_notify
 from src.inference.sepsis_scorer import SepsisScorer
@@ -21,6 +22,8 @@ from src.utils.schema_loader import resolve_schema_path
 # Scenario vital presets; "version" follows the pinned contract so a pin bump cannot strand them
 # Seconds between systemd watchdog heartbeats (unit WatchdogSec must be several times this).
 _WATCHDOG_BEAT_S = 5.0
+# Longest shutdown wait for the broker to acknowledge the final status.
+_FINAL_STATUS_WAIT_S = 2.0
 
 _SCENARIOS = {
     "healthy": {
@@ -167,15 +170,29 @@ def main():
     buffer = VitalBuffer(size=Config.BUFFER_SIZE)
     scorer = SepsisScorer(model)
     mqtt_client = MQTTClient(args.mqtt_broker, args.mqtt_port, client_id="medtech-edge")
-    last_status: dict = {"value": None}
+    # "current" is what this service last decided, "published" what the broker last accepted.
+    status_state: dict = {"current": "ok" if model.is_loaded() else "degraded", "published": None}
+    shutting_down = threading.Event()
 
-    def publish_status(status: str) -> None:
+    def build_status(status: str) -> str:
+        return prediction_contract.build_status(status, args.model_path, int(time.time() * 1000))
+
+    def publish_status(status: str, wait_s: Optional[float] = None) -> None:
         """Publish retained model status on change (ok | degraded)."""
-        if last_status["value"] == status:
+        if shutting_down.is_set() and status != "degraded":
+            return  # a late message must not overwrite the final status
+        status_state["current"] = status
+        if status_state["published"] == status:
             return
-        payload = prediction_contract.build_status(status, args.model_path, int(time.time() * 1000))
-        if mqtt_client.publish(Config.MQTT_TOPIC_STATUS, payload, retain=True):
-            last_status["value"] = status
+        if mqtt_client.publish(
+            Config.MQTT_TOPIC_STATUS, build_status(status), retain=True, wait_s=wait_s
+        ):
+            status_state["published"] = status
+
+    def republish_status() -> None:
+        """Replace whatever the broker retains: nothing after a restart, or our last will."""
+        status_state["published"] = None
+        publish_status(status_state["current"])
 
     def on_vital_message(payload_str: str) -> None:
         """Handle incoming vital sign message."""
@@ -212,9 +229,14 @@ def main():
             logger.error("Processing error: %s", exc)
 
     mqtt_client.subscribe(Config.MQTT_TOPIC_VITALS, on_vital_message)
+    # The contract has no "offline" status, so a crash is reported as degraded.
+    # timestamp_ms in the will is the service start time, not the time of the crash.
+    mqtt_client.set_last_will(Config.MQTT_TOPIC_STATUS, build_status("degraded"))
+    mqtt_client.on_connected(republish_status)
 
     if not mqtt_client.connect():
-        logger.warning("MQTT connection failed - will retry in background")
+        logger.error("FATAL: MQTT client could not start")
+        sys.exit(1)
 
     logger.info("Ready to receive vital sign messages on MQTT topic: %s", Config.MQTT_TOPIC_VITALS)
 
@@ -250,6 +272,9 @@ def main():
 
     logger.info("Shutting down...")
     sd_notify.stopping()
+    shutting_down.set()
+    # A clean disconnect cancels the last will, so report the outage explicitly.
+    publish_status("degraded", wait_s=_FINAL_STATUS_WAIT_S)
     mqtt_client.disconnect()
     logger.info("Shutdown complete")
 

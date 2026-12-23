@@ -1,7 +1,6 @@
 """MQTT client for vital subscription and prediction publishing."""
 
-import time
-from typing import Callable, Dict
+from typing import Callable, Dict, Optional
 
 import paho.mqtt.client as mqtt
 
@@ -10,7 +9,6 @@ from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-_CONNECT_TIMEOUT_S = 10
 _RECONNECT_DELAY_MAX_S = 60
 
 
@@ -30,6 +28,7 @@ class MQTTClient:
         self._client_id = client_id
         self._connected = False
         self._subscriptions: Dict[str, Callable] = {}
+        self._connected_callback: Optional[Callable[[], None]] = None
 
         self._client = mqtt.Client(client_id=client_id)
         creds = mqtt_credentials()
@@ -41,31 +40,33 @@ class MQTTClient:
 
         self._client.reconnect_delay_set(min_delay=1, max_delay=_RECONNECT_DELAY_MAX_S)
 
+    def set_last_will(self, topic: str, payload: str) -> None:
+        """Register the retained message the broker publishes if this client vanishes.
+
+        Must be called before :meth:`connect`.
+        """
+        self._client.will_set(topic, payload, qos=1, retain=True)
+
+    def on_connected(self, callback: Callable[[], None]) -> None:
+        """Call ``callback`` after every successful (re)connection to the broker."""
+        self._connected_callback = callback
+
     def connect(self) -> bool:
-        """Connect to the MQTT broker.
+        """Start connecting to the MQTT broker in the background.
+
+        Returns immediately. The network thread keeps retrying, including when
+        the broker is not reachable yet, so start order does not matter.
 
         Returns:
-            True if connection was initiated successfully, False otherwise.
+            True if the network thread was started, False otherwise.
         """
         try:
-            self._client.connect(self._host, self._port, keepalive=60)
+            self._client.connect_async(self._host, self._port, keepalive=60)
             self._client.loop_start()
-            deadline = time.time() + _CONNECT_TIMEOUT_S
-            while not self._connected and time.time() < deadline:
-                time.sleep(0.05)
-            if self._connected:
-                logger.info("Connected to MQTT broker %s:%d", self._host, self._port)
-                return True
-            # Timed out - stop the background loop to avoid a leaked thread
-            logger.error("Timed out waiting for MQTT connection")
-            self._client.loop_stop()
-            return False
+            logger.info("Connecting to MQTT broker %s:%d", self._host, self._port)
+            return True
         except Exception as exc:
             logger.error("MQTT connect failed: %s", exc)
-            try:
-                self._client.loop_stop()
-            except Exception:
-                pass
             return False
 
     def disconnect(self) -> bool:
@@ -75,8 +76,10 @@ class MQTTClient:
             True if disconnected successfully, False otherwise.
         """
         try:
-            self._client.loop_stop()
+            # Disconnect first: loop_stop() alone joins a thread that waits for
+            # unacknowledged messages, which never ends if the broker is frozen.
             self._client.disconnect()
+            self._client.loop_stop()
             self._connected = False
             logger.info("Disconnected from MQTT broker")
             return True
@@ -109,20 +112,31 @@ class MQTTClient:
             logger.error("Subscribe error: %s", exc)
             return False
 
-    def publish(self, topic: str, payload: str, retain: bool = False) -> bool:
+    def publish(
+        self, topic: str, payload: str, retain: bool = False, wait_s: Optional[float] = None
+    ) -> bool:
         """Publish a JSON payload to an MQTT topic.
+
+        Nothing is queued while disconnected: paho would replay the backlog on
+        reconnect, and an old score or status must not arrive as a current one.
 
         Args:
             topic: MQTT topic string.
             payload: JSON-encoded string to publish.
             retain: Ask the broker to retain the message for late subscribers.
+            wait_s: Wait up to this long for the broker to acknowledge the message.
 
         Returns:
             True if publish succeeded, False otherwise.
         """
+        if not self._connected:
+            logger.warning("Not connected; dropped publish to %s", topic)
+            return False
         try:
             result = self._client.publish(topic, payload, qos=1, retain=retain)
             if result.rc == mqtt.MQTT_ERR_SUCCESS:
+                if wait_s is not None:
+                    result.wait_for_publish(wait_s)
                 logger.debug("Published to %s", topic)
                 return True
             logger.warning("Publish failed to %s (rc=%d)", topic, result.rc)
@@ -154,6 +168,8 @@ class MQTTClient:
             for topic in self._subscriptions:
                 client.subscribe(topic, qos=1)
                 logger.debug("Re-subscribed to %s", topic)
+            if self._connected_callback is not None:
+                self._connected_callback()
         else:
             logger.error("MQTT on_connect: failed with rc=%d", rc)
 
