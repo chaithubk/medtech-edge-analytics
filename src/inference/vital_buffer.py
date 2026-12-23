@@ -30,31 +30,66 @@ class VitalBuffer:
         "qsofa_score",
     ]
 
-    def __init__(self, size: int = 360) -> None:
+    def __init__(self, size: int = 360, max_gap_s: float = 60) -> None:
         """Initialize circular buffer.
 
         Args:
             size: Maximum number of vital readings to store.
+            max_gap_s: Longest time between two samples of one window. Must
+                exceed the publisher interval.
         """
         self._size = size
+        self._max_gap_ms = max_gap_s * 1000
         self._buffer: deque = deque(maxlen=size)
 
-    def add_vital(self, vital: dict) -> None:
+    def add_vital(self, vital: dict) -> bool:
         """Add a v2 vital reading to the buffer.
+
+        The buffer only ever holds one patient and one continuous run of
+        samples, so features never mix patients or bridge an outage.
 
         Args:
             vital: Dict containing at minimum the keys in REQUIRED_FIELDS.
+
+        Returns:
+            True if the reading was added, False if it was skipped.
         """
         for field in self.REQUIRED_FIELDS:
             if field not in vital:
                 logger.warning("Missing field '%s' in vital, skipping", field)
-                return
+                return False
             try:
                 float(vital[field])
             except (TypeError, ValueError):
                 logger.warning("Invalid numeric value for '%s': %s, skipping", field, vital[field])
-                return
+                return False
+        if self._buffer and not self._continues_window(vital):
+            return False
         self._buffer.append(vital)
+        return True
+
+    def _continues_window(self, vital: dict) -> bool:
+        """Clear the window if ``vital`` starts a new one; return False to drop ``vital``."""
+        last = self._buffer[-1]
+        if vital.get("patient_id") != last.get("patient_id"):
+            logger.info("Patient changed; starting a new scoring window")
+            self._buffer.clear()
+            return True
+        if vital.get("timestamp") is None or last.get("timestamp") is None:
+            return True
+        elapsed_ms = vital["timestamp"] - last["timestamp"]
+        if abs(elapsed_ms) > self._max_gap_ms:
+            # A large step back is a clock correction. Dropping it as "old" would
+            # reject every later sample until the clock caught up again.
+            logger.warning(
+                "Gap of %.0f s between samples; starting a new scoring window", elapsed_ms / 1000
+            )
+            self._buffer.clear()
+            return True
+        if elapsed_ms < 0:
+            logger.warning("Out-of-order sample (%.0f s old), skipping", -elapsed_ms / 1000)
+            return False
+        return True
 
     def is_full(self) -> bool:
         """Return True if buffer contains the maximum number of points."""

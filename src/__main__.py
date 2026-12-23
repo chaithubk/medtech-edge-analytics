@@ -17,7 +17,6 @@ from src.mqtt.mqtt_client import MQTTClient
 from src.utils.config import Config
 from src.utils.contract_pin import PINNED_CONTRACT_VERSION
 from src.utils.logger import setup_logger
-from src.utils.schema_loader import resolve_schema_path
 
 # Scenario vital presets; "version" follows the pinned contract so a pin bump cannot strand them
 # Seconds between systemd watchdog heartbeats (unit WatchdogSec must be several times this).
@@ -143,9 +142,9 @@ def main():
     # The system is not backward-compatible; running without a schema is not
     # a defined state.
     try:
-        schema_path = resolve_schema_path()
+        schema_path = mqtt_payload.load_schema()
         logger.info("Vitals contract schema loaded from: %s", schema_path)
-    except FileNotFoundError as exc:
+    except (OSError, ValueError) as exc:
         logger.error("FATAL: %s", exc)
         sys.exit(1)
 
@@ -167,7 +166,7 @@ def main():
         )
 
     # Create pipeline components
-    buffer = VitalBuffer(size=Config.BUFFER_SIZE)
+    buffer = VitalBuffer(size=Config.BUFFER_SIZE, max_gap_s=Config.MAX_VITAL_GAP_S)
     scorer = SepsisScorer(model)
     mqtt_client = MQTTClient(args.mqtt_broker, args.mqtt_port, client_id="medtech-edge")
     # "current" is what this service last decided, "published" what the broker last accepted.
@@ -200,7 +199,8 @@ def main():
             logger.debug("Received vital payload: %s", payload_str)
             vital = mqtt_payload.parse_vital(payload_str)
             logger.debug("Parsed vital data: %s", vital)
-            buffer.add_vital(vital)
+            if not buffer.add_vital(vital):
+                return
             result = scorer.score(buffer)
             if scorer.degraded:
                 # Fail safe: never publish a placeholder risk score as a real prediction.
