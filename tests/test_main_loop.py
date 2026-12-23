@@ -14,11 +14,8 @@ _SCHEMA_ENV = "MEDTECH_VITALS_SCHEMA"
 
 
 @pytest.fixture
-def run_main(tmp_path, monkeypatch):
+def run_main(monkeypatch):
     """Run main() in scenario mode for one loop iteration; return the MQTT mock."""
-    schema_file = tmp_path / "vitals.schema.json"
-    schema_file.write_text("{}")
-    monkeypatch.setenv(_SCHEMA_ENV, str(schema_file))
     monkeypatch.setattr(sys, "argv", ["medtech-edge-analytics", "--scenario", "sepsis"])
 
     def _run(model_loaded: bool, scorer=None, connect_ok: bool = True, before_loop=None):
@@ -183,6 +180,15 @@ def test_main_loop_feeds_the_systemd_watchdog(run_main):
 
 def test_missing_prediction_schemas_is_fatal(run_main, monkeypatch, tmp_path):
     monkeypatch.setenv("MEDTECH_PREDICTIONS_SCHEMA_DIR", str(tmp_path))
+    with pytest.raises(SystemExit) as exc:
+        run_main(model_loaded=True)
+    assert exc.value.code == 1
+
+
+def test_unusable_vitals_schema_is_fatal(run_main, monkeypatch, tmp_path):
+    schema_file = tmp_path / "vitals.schema.json"
+    schema_file.write_text("not json")
+    monkeypatch.setenv(_SCHEMA_ENV, str(schema_file))
     with pytest.raises(SystemExit) as exc:
         run_main(model_loaded=True)
     assert exc.value.code == 1

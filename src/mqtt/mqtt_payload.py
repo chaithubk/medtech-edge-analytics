@@ -16,7 +16,10 @@ Forward-compatibility:
 """
 
 import json
-from typing import Any, Dict
+import pathlib
+from typing import Any, Callable, Dict, Optional
+
+import fastjsonschema
 
 from src.utils.contract_pin import PINNED_CONTRACT_VERSION
 from src.utils.contract_compat import (
@@ -26,6 +29,7 @@ from src.utils.contract_compat import (
     strip_unknown_fields,
 )
 from src.utils.logger import get_logger
+from src.utils.schema_loader import resolve_schema_path
 
 logger = get_logger(__name__)
 
@@ -89,6 +93,25 @@ _PREDICTION_REQUIRED_FIELDS = [
 ]
 
 
+_validate_schema: Optional[Callable[[Any], Any]] = None
+
+
+def load_schema() -> pathlib.Path:
+    """Compile the vitals contract schema and return its path.
+
+    Raises:
+        OSError: If the schema is missing or unreadable.
+        ValueError: If the file is not a usable JSON Schema.
+    """
+    global _validate_schema
+    path = resolve_schema_path()
+    try:
+        _validate_schema = fastjsonschema.compile(json.loads(path.read_text(encoding="utf-8")))
+    except (json.JSONDecodeError, fastjsonschema.JsonSchemaDefinitionException) as exc:
+        raise ValueError(f"Vitals contract schema at '{path}' is not usable: {exc}") from exc
+    return path
+
+
 def parse_vital(payload_str: str) -> dict:
     """Parse and validate a v2 JSON vital signs payload string.
 
@@ -100,6 +123,8 @@ def parse_vital(payload_str: str) -> dict:
     - All required fields must be present.
     - ``sepsis_onset_ts`` must be ``None`` or an integer epoch-ms value.
     - Numeric vitals must fall within the expected clinical ranges.
+    - The payload must satisfy the vitals contract schema.
+    - ``patient_id`` must not be empty.
 
     Args:
         payload_str: JSON-encoded string with v2 vital sign data.
@@ -117,6 +142,8 @@ def parse_vital(payload_str: str) -> dict:
     except json.JSONDecodeError as exc:
         logger.warning("Failed to parse vital payload: %s", exc)
         raise ValueError(f"Invalid JSON payload: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"Vital payload must be a JSON object, got {type(data).__name__}")
 
     # --- Version contract enforcement (ADR 0003) ---
     received_version: object = data.get("version")
@@ -184,6 +211,21 @@ def parse_vital(payload_str: str) -> dict:
         if not (lo <= value <= hi):
             logger.warning("Vital field '%s' out of range [%s, %s]: %s", field, lo, hi, value)
             raise ValueError(f"Value for '{field}' out of range [{lo}, {hi}]: {value}")
+
+    # --- Full contract schema (types, enums, everything not covered above) ---
+    if _validate_schema is None:
+        load_schema()
+    assert _validate_schema is not None
+    try:
+        _validate_schema(data)
+    except fastjsonschema.JsonSchemaException as exc:
+        logger.warning("Vital payload violates the contract: %s", exc)
+        raise ValueError(f"Payload violates the vitals contract: {exc}") from exc
+
+    # The prediction contract requires a patient; the vitals schema allows an empty string.
+    if not data["patient_id"].strip():
+        logger.warning("Empty patient_id in vital payload")
+        raise ValueError("'patient_id' must not be empty")
 
     return data
 

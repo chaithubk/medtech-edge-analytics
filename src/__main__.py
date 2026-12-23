@@ -17,7 +17,6 @@ from src.mqtt.mqtt_client import MQTTClient
 from src.utils.config import Config
 from src.utils.contract_pin import PINNED_CONTRACT_VERSION
 from src.utils.logger import setup_logger
-from src.utils.schema_loader import resolve_schema_path
 
 # Scenario vital presets; "version" follows the pinned contract so a pin bump cannot strand them
 # Seconds between systemd watchdog heartbeats (unit WatchdogSec must be several times this).
@@ -143,9 +142,9 @@ def main():
     # The system is not backward-compatible; running without a schema is not
     # a defined state.
     try:
-        schema_path = resolve_schema_path()
+        schema_path = mqtt_payload.load_schema()
         logger.info("Vitals contract schema loaded from: %s", schema_path)
-    except FileNotFoundError as exc:
+    except (OSError, ValueError) as exc:
         logger.error("FATAL: %s", exc)
         sys.exit(1)
 

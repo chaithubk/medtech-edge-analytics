@@ -1,11 +1,18 @@
 """Pytest configuration and shared fixtures."""
 
+import os
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 
 from src.utils.contract_pin import PINNED_CONTRACT_VERSION as PIN
+
+os.environ.setdefault(
+    "MEDTECH_VITALS_SCHEMA",
+    str(Path(__file__).resolve().parents[1] / "contracts" / "vitals" / "vitals.schema.json"),
+)
 
 
 @pytest.fixture
@@ -122,3 +129,9 @@ def mock_mqtt_client():
     mock_client.disconnect = MagicMock()
     mock_client.is_connected = MagicMock(return_value=True)
     return mock_client
+
+
+@pytest.fixture(autouse=True)
+def _fresh_vitals_schema(monkeypatch):
+    """Tests that start the service with a stub schema must not leak it into others."""
+    monkeypatch.setattr("src.mqtt.mqtt_payload._validate_schema", None)
