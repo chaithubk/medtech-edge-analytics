@@ -14,6 +14,7 @@ Environment variables are defined in `src/utils/config.py`.
 | `MQTT_TOPIC_PREDICTIONS` | `medtech/predictions/sepsis` | Output prediction topic |
 | `MODEL_PATH` | `models/imx8-compatible-sepsis.tflite` | Active LiteRT model (`.tflite`) |
 | `BUFFER_SIZE` | `360` | Number of buffered vital samples |
+| `MAX_VITAL_GAP_S` | `60` | Longest time between two samples of one scoring window. A longer gap starts a new window. Must exceed the publisher interval |
 | `VITAL_INTERVAL_S` | `10` | Synthetic scenario publish interval |
 | `LOGLEVEL` | `INFO` | Logging level |
 | `MEDTECH_VITALS_SCHEMA` | `/usr/share/medtech/contracts/vitals/vitals.schema.json` | Path to the canonical vitals JSON schema on the device rootfs. Set to copied schema (`contracts/vitals/vitals.schema.json`) for local development and CI. |

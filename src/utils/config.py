@@ -45,6 +45,8 @@ class Config:
 
     # Vital Buffer
     BUFFER_SIZE: int = int(os.getenv("BUFFER_SIZE", "360"))  # 1 hour @ 10s
+    # Longest gap between samples in one scoring window; must exceed the publisher interval.
+    MAX_VITAL_GAP_S: int = int(os.getenv("MAX_VITAL_GAP_S", "60"))
     VITAL_INTERVAL_S: int = int(os.getenv("VITAL_INTERVAL_S", "10"))
 
     # Scoring (illustrative demo value; not clinically validated)
@@ -59,4 +61,5 @@ class Config:
         """Validate configuration."""
         assert cls.MQTT_PORT > 0, "MQTT_PORT must be > 0"
         assert cls.BUFFER_SIZE > 0, "BUFFER_SIZE must be > 0"
+        assert cls.MAX_VITAL_GAP_S > 0, "MAX_VITAL_GAP_S must be > 0"
         assert 0 <= cls.SEPSIS_THRESHOLD <= 1, "SEPSIS_THRESHOLD must be 0-1"

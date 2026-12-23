@@ -166,7 +166,7 @@ def main():
         )
 
     # Create pipeline components
-    buffer = VitalBuffer(size=Config.BUFFER_SIZE)
+    buffer = VitalBuffer(size=Config.BUFFER_SIZE, max_gap_s=Config.MAX_VITAL_GAP_S)
     scorer = SepsisScorer(model)
     mqtt_client = MQTTClient(args.mqtt_broker, args.mqtt_port, client_id="medtech-edge")
     # "current" is what this service last decided, "published" what the broker last accepted.
@@ -199,7 +199,8 @@ def main():
             logger.debug("Received vital payload: %s", payload_str)
             vital = mqtt_payload.parse_vital(payload_str)
             logger.debug("Parsed vital data: %s", vital)
-            buffer.add_vital(vital)
+            if not buffer.add_vital(vital):
+                return
             result = scorer.score(buffer)
             if scorer.degraded:
                 # Fail safe: never publish a placeholder risk score as a real prediction.
