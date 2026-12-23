@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from src.__main__ import _SCENARIOS
 from src.utils.config import Config
 from src.utils.contract_pin import PINNED_CONTRACT_VERSION as PIN
 
@@ -20,9 +21,15 @@ def run_main(tmp_path, monkeypatch):
     monkeypatch.setenv(_SCHEMA_ENV, str(schema_file))
     monkeypatch.setattr(sys, "argv", ["medtech-edge-analytics", "--scenario", "sepsis"])
 
-    def _run(model_loaded: bool, scorer=None, connect_ok: bool = True):
+    def _run(model_loaded: bool, scorer=None, connect_ok: bool = True, before_loop=None):
         mqtt = MagicMock()
-        mqtt.connect.return_value = connect_ok
+
+        def connect():
+            if before_loop is not None:
+                before_loop(mqtt)
+            return connect_ok
+
+        mqtt.connect.side_effect = connect
         mqtt.publish.return_value = True
         model = MagicMock()
         model.load.return_value = model_loaded
@@ -52,12 +59,31 @@ def run_main(tmp_path, monkeypatch):
     return _run
 
 
+def _ok_scorer():
+    scorer = MagicMock(degraded=False)
+    scorer.score.return_value = {
+        "risk_score": 72.0,
+        "risk_level": "HIGH",
+        "confidence": 0.9,
+        "model_latency_ms": 3.2,
+        "timestamp_ms": 1712973600000,
+        "features_used": 20,
+    }
+    return scorer
+
+
+def _fire_on_connected_twice(mqtt):
+    callback = mqtt.on_connected.call_args.args[0]
+    callback()
+    callback()
+
+
 def _published(mqtt, topic):
     return [c.args[1] for c in mqtt.publish.call_args_list if c.args[0] == topic]
 
 
 def test_degraded_model_suppresses_prediction_and_reports_status(run_main):
-    mqtt = run_main(model_loaded=False, connect_ok=False)
+    mqtt = run_main(model_loaded=False)
 
     assert _published(mqtt, Config.MQTT_TOPIC_PREDICTIONS) == []
     status = [json.loads(p) for p in _published(mqtt, Config.MQTT_TOPIC_STATUS)]
@@ -67,21 +93,10 @@ def test_degraded_model_suppresses_prediction_and_reports_status(run_main):
 
 
 def test_healthy_scorer_publishes_prediction_with_traceability(run_main):
-    scorer = MagicMock()
-    scorer.degraded = False
-    scorer.score.return_value = {
-        "risk_score": 72.0,
-        "risk_level": "HIGH",
-        "confidence": 0.9,
-        "model_latency_ms": 3.2,
-        "timestamp_ms": 1712973600000,
-        "features_used": 20,
-    }
-
-    mqtt = run_main(model_loaded=True, scorer=scorer)
+    mqtt = run_main(model_loaded=True, scorer=_ok_scorer())
 
     status = [json.loads(p)["status"] for p in _published(mqtt, Config.MQTT_TOPIC_STATUS)]
-    assert status == ["ok"]
+    assert status == ["ok", "degraded"]  # degraded is the final status on shutdown
     predictions = [json.loads(p) for p in _published(mqtt, Config.MQTT_TOPIC_PREDICTIONS)]
     assert len(predictions) == 1
     assert predictions[0]["risk_score"] == 72.0
@@ -107,6 +122,63 @@ def test_contract_violation_suppresses_prediction_and_reports_degraded(run_main)
     assert _published(mqtt, Config.MQTT_TOPIC_PREDICTIONS) == []
     status = [json.loads(p)["status"] for p in _published(mqtt, Config.MQTT_TOPIC_STATUS)]
     assert status == ["degraded"]
+
+
+def _status_calls(mqtt):
+    return [c for c in mqtt.publish.call_args_list if c.args[0] == Config.MQTT_TOPIC_STATUS]
+
+
+def test_status_is_retained_and_final_status_is_flushed(run_main):
+    mqtt = run_main(model_loaded=True, scorer=_ok_scorer())
+    calls = _status_calls(mqtt)
+    assert calls and all(c.kwargs["retain"] is True for c in calls)
+    assert calls[-1].kwargs["wait_s"] > 0
+    names = [c[0] for c in mqtt.mock_calls]
+    assert names.index("disconnect") > max(i for i, n in enumerate(names) if n == "publish")
+
+
+def test_last_will_is_a_contract_valid_degraded_status_set_before_connect(run_main):
+    mqtt = run_main(model_loaded=True, scorer=_ok_scorer())
+    topic, payload = mqtt.set_last_will.call_args.args
+    assert topic == Config.MQTT_TOPIC_STATUS
+    assert json.loads(payload)["status"] == "degraded"
+    names = [c[0] for c in mqtt.mock_calls]
+    assert names.index("set_last_will") < names.index("connect")
+
+
+@pytest.mark.parametrize("model_loaded,expected", [(True, "ok"), (False, "degraded")])
+def test_status_is_published_on_every_connect(run_main, model_loaded, expected):
+    mqtt = run_main(model_loaded=model_loaded, before_loop=_fire_on_connected_twice)
+    statuses = [json.loads(c.args[1])["status"] for c in _status_calls(mqtt)]
+    assert statuses[:2] == [expected, expected]
+
+
+def test_status_that_failed_to_publish_is_sent_on_connect(run_main):
+    """A model failure while the broker is away must not be reported as ok later."""
+
+    def fail_then_connect(mqtt):
+        mqtt.publish.return_value = False
+        mqtt.subscribe.call_args.args[1](json.dumps({**_SCENARIOS["healthy"], "timestamp": 1}))
+        mqtt.publish.return_value = True
+        mqtt.publish.reset_mock()
+        mqtt.on_connected.call_args.args[0]()
+
+    scorer = MagicMock(degraded=True)
+    mqtt = run_main(model_loaded=True, scorer=scorer, before_loop=fail_then_connect)
+    assert json.loads(_status_calls(mqtt)[0].args[1])["status"] == "degraded"
+
+
+def test_invalid_broker_settings_are_fatal(run_main):
+    with pytest.raises(SystemExit) as exc:
+        run_main(model_loaded=True, connect_ok=False)
+    assert exc.value.code == 1
+
+
+def test_main_loop_feeds_the_systemd_watchdog(run_main):
+    with patch("src.__main__.sd_notify") as notify:
+        run_main(model_loaded=True, scorer=_ok_scorer())
+    notify.ready.assert_called_once_with()
+    notify.watchdog.assert_called()
 
 
 def test_missing_prediction_schemas_is_fatal(run_main, monkeypatch, tmp_path):
