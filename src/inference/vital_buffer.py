@@ -1,5 +1,6 @@
 """Vital history circular buffer for sepsis detection."""
 
+import statistics
 from collections import deque
 
 import numpy as np
@@ -167,6 +168,16 @@ class VitalBuffer:
     def get_history(self) -> list:
         """Return all vitals currently in the buffer."""
         return list(self._buffer)
+
+    def median_sample(self) -> dict:
+        """Return the newest sample with each numeric field replaced by its median.
+
+        The other fields, such as patient and timestamp, stay those of the newest sample.
+        """
+        sample = dict(self._buffer[-1])
+        for field in self.REQUIRED_FIELDS:
+            sample[field] = statistics.median(float(v[field]) for v in self._buffer)
+        return sample
 
     def get_size(self) -> int:
         """Return the maximum capacity of this buffer."""

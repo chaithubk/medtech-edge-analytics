@@ -9,6 +9,10 @@ import time
 from typing import Optional
 
 from src import sd_notify
+from src.alarms import contract as alarm_contract
+from src.alarms.engine import AlarmEngine
+from src.alarms.rules import DEFAULT_RULES_PATH, load_rules
+from src.alarms.service import AlarmService
 from src.inference.sepsis_scorer import SepsisScorer
 from src.inference.tflite_model import TFLiteModel
 from src.inference.vital_buffer import VitalBuffer
@@ -23,6 +27,8 @@ from src.utils.logger import setup_logger
 _WATCHDOG_BEAT_S = 5.0
 # Longest shutdown wait for the broker to acknowledge the final status.
 _FINAL_STATUS_WAIT_S = 2.0
+# Samples in the median filter ahead of the model. One or two bad samples in five are ignored.
+_FILTER_SAMPLES = 5
 
 _SCENARIOS = {
     "healthy": {
@@ -156,6 +162,14 @@ def main():
         logger.error("FATAL: %s", exc)
         sys.exit(1)
 
+    # Alarms need their schemas and a complete rule set.
+    try:
+        alarm_contract.load()
+        limits, technical = load_rules(Config.ALARM_RULES_PATH or DEFAULT_RULES_PATH)
+    except (OSError, ValueError) as exc:
+        logger.error("FATAL: %s", exc)
+        sys.exit(1)
+
     # Load LiteRT model
     model = TFLiteModel(args.model_path)
     if not model.load():
@@ -167,8 +181,15 @@ def main():
 
     # Create pipeline components
     buffer = VitalBuffer(size=Config.BUFFER_SIZE, max_gap_s=Config.MAX_VITAL_GAP_S)
+    recent = VitalBuffer(size=_FILTER_SAMPLES, max_gap_s=Config.MAX_VITAL_GAP_S)
     scorer = SepsisScorer(model)
     mqtt_client = MQTTClient(args.mqtt_broker, args.mqtt_port, client_id="medtech-edge")
+    alarms = AlarmService(
+        AlarmEngine(limits, technical, PINNED_CONTRACT_VERSION, max_gap_s=Config.MAX_VITAL_GAP_S),
+        mqtt_client,
+        stale_after_s=Config.VITALS_STALE_AFTER_S,
+        degraded=not model.is_loaded(),
+    )
     # "current" is what this service last decided, "published" what the broker last accepted.
     status_state: dict = {"current": "ok" if model.is_loaded() else "degraded", "published": None}
     shutting_down = threading.Event()
@@ -181,6 +202,8 @@ def main():
         if shutting_down.is_set() and status != "degraded":
             return  # a late message must not overwrite the final status
         status_state["current"] = status
+        if not shutting_down.is_set():
+            alarms.set_degraded(status == "degraded")
         if status_state["published"] == status:
             return
         if mqtt_client.publish(
@@ -188,18 +211,28 @@ def main():
         ):
             status_state["published"] = status
 
-    def republish_status() -> None:
+    def on_connected() -> None:
         """Replace whatever the broker retains: nothing after a restart, or our last will."""
         status_state["published"] = None
         publish_status(status_state["current"])
+        alarms.on_connected()
 
     def on_vital_message(payload_str: str) -> None:
         """Handle incoming vital sign message."""
         try:
             logger.debug("Received vital payload: %s", payload_str)
-            vital = mqtt_payload.parse_vital(payload_str)
+            try:
+                vital = mqtt_payload.parse_vital(payload_str)
+            except ValueError as exc:
+                logger.warning("Vital parsing error: %s", exc)
+                alarms.on_vital_rejected()
+                return
             logger.debug("Parsed vital data: %s", vital)
-            if not buffer.add_vital(vital):
+            if not recent.add_vital(vital):
+                return
+            # Limit alarms use the unfiltered sample and do not depend on the model.
+            alarms.on_vital(vital)
+            if not recent.is_full() or not buffer.add_vital(recent.median_sample()):
                 return
             result = scorer.score(buffer)
             if scorer.degraded:
@@ -217,22 +250,24 @@ def main():
                 return
             publish_status("ok")
             mqtt_client.publish(Config.MQTT_TOPIC_PREDICTIONS, prediction_json)
+            alarms.on_risk_score(result["risk_score"], vital)
             logger.info(
                 "Prediction: risk=%.1f%% (%s) latency=%.1fms",
                 result["risk_score"],
                 result["risk_level"],
                 result["model_latency_ms"],
             )
-        except ValueError as exc:
-            logger.warning("Vital parsing error: %s", exc)
         except Exception as exc:
             logger.error("Processing error: %s", exc)
 
+    # Alarm state first, so alarms from before a restart are back before new vitals arrive.
+    mqtt_client.subscribe(Config.MQTT_TOPIC_ALARM_STATE, alarms.on_retained_state)
+    mqtt_client.subscribe(Config.MQTT_TOPIC_ALARM_ACK, alarms.on_ack)
     mqtt_client.subscribe(Config.MQTT_TOPIC_VITALS, on_vital_message)
     # The contract has no "offline" status, so a crash is reported as degraded.
     # timestamp_ms in the will is the service start time, not the time of the crash.
     mqtt_client.set_last_will(Config.MQTT_TOPIC_STATUS, build_status("degraded"))
-    mqtt_client.on_connected(republish_status)
+    mqtt_client.on_connected(on_connected)
 
     if not mqtt_client.connect():
         logger.error("FATAL: MQTT client could not start")
@@ -256,6 +291,7 @@ def main():
         if now - last_beat >= _WATCHDOG_BEAT_S:
             sd_notify.watchdog()
             last_beat = now
+        alarms.tick()
         if scenario_vitals and (now - last_publish) >= Config.VITAL_INTERVAL_S:
             vital = dict(scenario_vitals)
             vital["timestamp"] = int(now * 1000)

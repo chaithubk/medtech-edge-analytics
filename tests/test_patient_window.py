@@ -83,8 +83,9 @@ def test_out_of_order_sample_is_not_scored(monkeypatch):
 
     def deliver():
         handler = mqtt.subscribe.call_args.args[1]
-        handler(json.dumps(_vital(at_ms=STEP_MS)))
-        handler(json.dumps(_vital()))
+        for i in range(5):  # the median filter needs 5 samples before the first score
+            handler(json.dumps(_vital(at_ms=i * STEP_MS)))
+        handler(json.dumps(_vital(at_ms=3 * STEP_MS)))
         return True
 
     mqtt.connect.side_effect = deliver
@@ -97,3 +98,26 @@ def test_out_of_order_sample_is_not_scored(monkeypatch):
         c for c in mqtt.publish.call_args_list if c.args[0] == Config.MQTT_TOPIC_PREDICTIONS
     ]
     assert len(predictions) == 1
+
+
+def _median(*samples):
+    buf = VitalBuffer(size=5)
+    for sample in samples:
+        assert buf.add_vital(sample)
+    return buf.median_sample()
+
+
+@pytest.mark.parametrize("bad", [1, 2])
+def test_median_sample_ignores_up_to_two_bad_samples(bad):
+    good = [_vital(at_ms=i * STEP_MS) for i in range(5 - bad)]
+    spikes = [_vital("critical", at_ms=(5 - bad + i) * STEP_MS) for i in range(bad)]
+    sample = _median(*good, *spikes)
+    assert {f: sample[f] for f in VitalBuffer.REQUIRED_FIELDS} == {
+        f: good[0][f] for f in VitalBuffer.REQUIRED_FIELDS
+    }
+    assert (sample["timestamp"], sample["patient_id"]) == (T0 + 4 * STEP_MS, "A")
+
+
+def test_median_sample_follows_a_lasting_change():
+    samples = [_vital("healthy" if i < 2 else "critical", at_ms=i * STEP_MS) for i in range(5)]
+    assert _median(*samples)["hr"] == _SCENARIOS["critical"]["hr"]

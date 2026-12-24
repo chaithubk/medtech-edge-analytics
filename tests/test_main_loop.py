@@ -2,6 +2,7 @@
 
 import json
 import sys
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -15,8 +16,9 @@ _SCHEMA_ENV = "MEDTECH_VITALS_SCHEMA"
 
 @pytest.fixture
 def run_main(monkeypatch):
-    """Run main() in scenario mode for one loop iteration; return the MQTT mock."""
+    """Run main() in scenario mode until the first score is due; return the MQTT mock."""
     monkeypatch.setattr(sys, "argv", ["medtech-edge-analytics", "--scenario", "sepsis"])
+    monkeypatch.setattr(Config, "VITAL_INTERVAL_S", 0)
 
     def _run(model_loaded: bool, scorer=None, connect_ok: bool = True, before_loop=None):
         mqtt = MagicMock()
@@ -41,7 +43,7 @@ def run_main(monkeypatch):
         if scorer is not None:
             patches.append(patch("src.__main__.SepsisScorer", return_value=scorer))
         with patches[0], patches[1], patches[2] as stop, patches[3], patches[4]:
-            stop.is_set.side_effect = [False, True]
+            stop.is_set.side_effect = [False] * 5 + [True]  # samples the median filter needs
             if scorer is not None:
                 with patches[5]:
                     from src.__main__ import main
@@ -116,9 +118,11 @@ def test_contract_violation_suppresses_prediction_and_reports_degraded(run_main)
 
     mqtt = run_main(model_loaded=True, scorer=scorer)
 
+    scorer.score.assert_called_once()
     assert _published(mqtt, Config.MQTT_TOPIC_PREDICTIONS) == []
     status = [json.loads(p)["status"] for p in _published(mqtt, Config.MQTT_TOPIC_STATUS)]
     assert status == ["degraded"]
+    scorer.score.assert_called_once()
 
 
 def _status_calls(mqtt):
@@ -155,7 +159,9 @@ def test_status_that_failed_to_publish_is_sent_on_connect(run_main):
 
     def fail_then_connect(mqtt):
         mqtt.publish.return_value = False
-        mqtt.subscribe.call_args.args[1](json.dumps({**_SCENARIOS["healthy"], "timestamp": 1}))
+        for ts in range(5):
+            vital = {**_SCENARIOS["healthy"], "timestamp": ts}
+            mqtt.subscribe.call_args.args[1](json.dumps(vital))
         mqtt.publish.return_value = True
         mqtt.publish.reset_mock()
         mqtt.on_connected.call_args.args[0]()
@@ -200,4 +206,65 @@ def test_processing_error_is_contained(run_main):
 
     mqtt = run_main(model_loaded=True, scorer=scorer)
 
+    scorer.score.assert_called_once()
     assert _published(mqtt, Config.MQTT_TOPIC_PREDICTIONS) == []
+
+
+def test_no_score_before_the_median_filter_is_full(run_main):
+    def deliver_four(mqtt):
+        for ts in range(4):
+            vital = {**_SCENARIOS["critical"], "timestamp": ts}
+            mqtt.subscribe.call_args.args[1](json.dumps(vital))
+        assert _published(mqtt, Config.MQTT_TOPIC_PREDICTIONS) == []
+
+    scorer = _ok_scorer()
+    run_main(model_loaded=True, scorer=scorer, before_loop=deliver_four)
+    scorer.score.assert_called_once()
+
+
+@pytest.mark.parametrize("content", ["{}", "not json"])
+def test_unusable_alarm_rules_are_fatal(run_main, monkeypatch, tmp_path, content):
+    path = tmp_path / "rules.json"
+    path.write_text(content)
+    monkeypatch.setattr(Config, "ALARM_RULES_PATH", str(path))
+    with pytest.raises(SystemExit) as exc:
+        run_main(model_loaded=True)
+    assert exc.value.code == 1
+
+
+def _start_alarms(mqtt):
+    """Deliver an empty retained snapshot, which is what makes the alarm service ready."""
+    empty = {
+        "version": PIN,
+        "writer_session_id": "before",
+        "sequence": 0,
+        "timestamp_ms": 1,
+        "alarms": [],
+    }
+    handlers = {c.args[0]: c.args[1] for c in mqtt.subscribe.call_args_list}
+    handlers[Config.MQTT_TOPIC_ALARM_STATE](json.dumps(empty))
+    return handlers
+
+
+def _alarm_events(mqtt):
+    events = [json.loads(p) for p in _published(mqtt, Config.MQTT_TOPIC_ALARM_EVENTS)]
+    return [(e["event"], e["condition"]) for e in events]
+
+
+def test_limit_alarms_work_without_a_model(run_main):
+    def deliver(mqtt):
+        vitals = _start_alarms(mqtt)[Config.MQTT_TOPIC_VITALS]
+        now = int(time.time() * 1000)
+        for i in range(2):
+            vitals(json.dumps({**_SCENARIOS["critical"], "timestamp": now + i}))
+
+    mqtt = run_main(model_loaded=False, before_loop=deliver)
+    events = _alarm_events(mqtt)
+    assert events[0] == ("RAISED", "ANALYTICS_DEGRADED")
+    assert {("RAISED", "SPO2_LOW"), ("RAISED", "BP_SYS_LOW"), ("RAISED", "HR_HIGH")} <= set(events)
+    assert _published(mqtt, Config.MQTT_TOPIC_PREDICTIONS) == []
+
+
+def test_shutdown_is_not_reported_as_a_degraded_model(run_main):
+    mqtt = run_main(model_loaded=True, scorer=_ok_scorer(), before_loop=_start_alarms)
+    assert "ANALYTICS_DEGRADED" not in [condition for _, condition in _alarm_events(mqtt)]
