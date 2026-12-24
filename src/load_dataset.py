@@ -69,11 +69,9 @@ def load_dataset() -> Tuple[pd.DataFrame, str]:
 
     raise RuntimeError(
         "No dataset available!\n"
-        "Please either:\n"
-        "1. Download PhysioNet Challenge 2019 to data/raw_physionet/\n"
-        "   https://physionet.org/content/challenge-2019/1.0.0/\n"
-        "2. Generate FHIR data with Synthea:"
-        " SYNTHEA_PATIENTS=5000 bash scripts/generate_synthea_data.sh"
+        "Please run:\n"
+        "1. python scripts/generate_sample_data.py\n"
+        "2. python src/process_fallback.py"
     )
 
 
