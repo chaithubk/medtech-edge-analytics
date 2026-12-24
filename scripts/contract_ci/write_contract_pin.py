@@ -58,6 +58,19 @@ metadata = {
             "medtech/predictions/status": "contracts/predictions/prediction-status.schema.json",
         },
     },
+    # Alarms too. Edge writes state and events, and reads ack.
+    "alarms": {
+        "schemas": {
+            "medtech/alarms/state": "schemas/alarms/alarm-state.schema.json",
+            "medtech/alarms/events": "schemas/alarms/alarm-event.schema.json",
+            "medtech/alarms/ack": "schemas/alarms/alarm-ack.schema.json",
+        },
+        "local_schemas": {
+            "medtech/alarms/state": "contracts/alarms/alarm-state.schema.json",
+            "medtech/alarms/events": "contracts/alarms/alarm-event.schema.json",
+            "medtech/alarms/ack": "contracts/alarms/alarm-ack.schema.json",
+        },
+    },
 }
 
 output_path = pathlib.Path(args.output)
