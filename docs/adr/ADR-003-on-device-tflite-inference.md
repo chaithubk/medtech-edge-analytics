@@ -9,6 +9,7 @@
 | **Deciders** | MedTech R&D, Systems Architect, Clinical Informatics Lead |
 | **Affected Repos** | `medtech-edge-analytics`, `medtech-device-os` |
 | **Amended** | 2026-12-20: the runtime is LiteRT (`ai_edge_litert`), the supported successor to TFLite; the `.tflite` model format is unchanged. The device build runs the builtin kernels without XNNPACK, and hosts use the same resolver. See [device-os ADR-007](https://github.com/chaithubk/medtech-device-os/blob/main/docs/adr/ADR-007-litert-device-runtime.md). |
+| **Amended** | 2026-12-24: statements about latency evidence, CI model validation and model version logging corrected to match the code. The service raises no alarm conditions today, so "alarm path" below means the intended design. The decision is unchanged. See [PRD-003](../prd/PRD-003-edge-analytics.md) for status per requirement. |
 
 ---
 
@@ -54,7 +55,7 @@ On-device inference eliminates all three risks architecturally. No vitals leave 
 
 IEC 60601-1-8 (§6.4, disclosure of delays) addresses that physiological alarm conditions be presented to the alarm system within a bounded time from the triggering condition. Cloud inference introduces three latency variables that cannot be deterministically bounded: network round-trip time, cloud endpoint queue depth, and cold-start latency.
 
-TFLite inference on ARM64 (NXP i.MX8MP class hardware) completes within 10–40 ms under validated test conditions. End-to-end (vitals received → risk score published) is consistently < 100 ms. This bound is enforceable and testable in CI using QEMU ARM64 emulation.
+TFLite inference on ARM64 (NXP i.MX8MP class hardware) is expected to complete well within the < 100 ms target. This has not been measured: CI times one scoring call with a mocked model on the CI host. A p99 latency test on QEMU ARM64 is planned.
 
 ### 3. Offline Resilience
 
@@ -68,7 +69,7 @@ Full TensorFlow cannot run within the memory budget of a constrained ARM64 devic
 
 ### 5. Model Swappability
 
-The `MODEL_PATH` environment variable enables model updates without code changes. A new `.tflite` artifact can be deployed via OTA update to the Yocto image, passing the same CI validation gates, without modifying the inference service binary. This is aligned with the FDA's Predetermined Change Control Plan framework for AI/ML-based SaMD.
+The `MODEL_PATH` environment variable enables model updates without code changes. A new `.tflite` artifact can be deployed via OTA update to the Yocto image, passing the same CI input-shape and sanity checks (an accuracy gate is planned), without modifying the inference service binary. This is aligned with the FDA's Predetermined Change Control Plan framework for AI/ML-based SaMD.
 
 ---
 
@@ -77,7 +78,7 @@ The `MODEL_PATH` environment variable enables model updates without code changes
 ### Positive
 
 - Zero PHI leaves the device during inference (privacy-by-design, not policy-dependent)
-- Deterministic < 100 ms inference latency, bounded and testable in CI
+- No network variability in inference latency; the < 100 ms target can be tested in CI (planned)
 - Alarm system operates fully offline — zero dependency on cloud availability
 - Model updates via `MODEL_PATH` without code change
 - NEON-optimized builtin kernels (ruy) on ARM64; XNNPACK is not enabled on the device (amended 2026-12-20)
@@ -85,7 +86,7 @@ The `MODEL_PATH` environment variable enables model updates without code changes
 
 ### Negative
 
-- Model accuracy is bounded by the training data and the quantization loss from FP32 → INT8 conversion (~1–2% accuracy reduction, acceptable for screening use case)
+- Model accuracy is bounded by the training data and the quantization loss from FP32 → INT8 conversion (estimated at ~1–2%; not measured for this model)
 - Model retraining and deployment requires a formal OTA workflow (planned for v3.x)
 - TFLite does not support all TensorFlow ops natively; model architecture is constrained to ops in the TFLite op subset
 
@@ -111,8 +112,8 @@ The `MODEL_PATH` environment variable enables model updates without code changes
 | Governance Area | Current State | Production Requirement |
 |---|---|---|
 | Model training data | Synthetic (Synthea-modeled) | Retrospective clinical data with IRB approval |
-| Model validation | CI regression tests on labeled fixtures | Clinical validation study (sensitivity/specificity on holdout set) |
-| Model version tracking | Logged at startup; `model_latency_ms` in every payload | `model_version` field in every prediction payload; fleet version audit |
+| Model validation | CI sanity check only: one healthy profile scores `LOW` and one septic shock profile scores `HIGH`. Sensitivity and specificity gates are planned | Clinical validation study (sensitivity/specificity on holdout set) |
+| Model version tracking | Not implemented. Startup logs the model path only | `model_version` field in every prediction payload; fleet version audit |
 | Model update mechanism | Manual `MODEL_PATH` update + image rebuild | OTA signed model artifact delivery |
 | Regulatory classification | Not submitted | FDA 510(k) or De Novo for AI/ML-based SaMD (Class II) |
 
@@ -125,7 +126,7 @@ The `MODEL_PATH` environment variable enables model updates without code changes
 | **IEC 60601-1-8:2006+AMD1:2012 §6.4 (delays)** | Alarm response time requirement drives the < 100 ms inference latency target. On-device inference is the only architecture that satisfies this deterministically. |
 | **HIPAA §164.312 (Technical Safeguards)** | On-device inference eliminates the transmission security and access control obligations associated with cloud PHI processing. |
 | **ISO 14971:2019 §7** | On-device inference eliminates the hazard "cloud unavailability causes missed sepsis alarm." This is a hazard elimination, not a risk mitigation — the highest-priority risk control. |
-| **FDA AI/ML-Based SaMD Action Plan (2021)** | `model_latency_ms` in every prediction payload provides the monitoring data stream required by the Predetermined Change Control Plan. Model version logging at startup supports the audit trail. |
+| **FDA AI/ML-Based SaMD Action Plan (2021)** | `model_latency_ms` in every prediction payload provides the monitoring data stream required by the Predetermined Change Control Plan. Model version logging, needed for the audit trail, is planned. |
 | **IEC 62304:2015 §8 (configuration management)** | `MODEL_PATH` configurability constitutes a software configurable item (SCI) subject to change control. TFLite runtime version is a software item under configuration management. |
 
 ---
