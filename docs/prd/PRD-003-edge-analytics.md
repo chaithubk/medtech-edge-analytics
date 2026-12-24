@@ -170,7 +170,7 @@ The service MUST vendor the telemetry contract at build time and validate incomi
 
 | ID | Requirement | Standard Reference | Status on `main` |
 |---|---|---|---|
-| NFR-001 | Inference latency MUST be deterministically bounded at < 100 ms (p99) | IEC 60601-1-8 §6.4 (disclosure of delays) | **Partial.** Mocked-model timing only; no p99 or ARM64 test, and no runtime timeout |
+| NFR-001 | Inference latency MUST be deterministically bounded at < 100 ms (p99) | Project target (delay disclosure concept, IEC 60601-1-8 §6.4) | **Partial.** Mocked-model timing only; no p99 or ARM64 test, and no runtime timeout |
 | NFR-002 | Service MUST operate fully offline — no outbound network calls during inference | HIPAA §164.312 (access control, transmission security) | **Implemented.** The model runs in process; the only network client is MQTT |
 | NFR-003 | Model version MUST be logged at startup and included in prediction metadata | ISO 14971 (verification traceability, concept only) | **Planned.** Startup logs the model path, not a version. The payload has no `model_version`, and adding one needs a contract change first |
 | NFR-004 | Memory footprint MUST stay within device OS resource budget (< 256 MB RSS) | Yocto/QEMU NXP i.MX8MP memory allocation | **Planned.** Not measured or limited |
@@ -179,16 +179,18 @@ The service MUST vendor the telemetry contract at build time and validate incomi
 
 ---
 
-## 8. Regulatory & Standards Alignment
+## 8. Standards Used as Learning References
+
+These standards and guidance documents are learning references. The concepts are described in our own words. The project is not a medical device, makes no regulatory submission and claims no conformity.
 
 | Standard | Relevance to This Product |
 |---|---|
-| **IEC 60601-1-8:2006+AMD1:2012** | This service is the intended source of the sepsis risk signal for alarms. It raises no alarm conditions today; mapping `risk_level` to alarm priorities is **Planned**. Inference latency bounds are informed by the §6.4 disclosure-of-delays concept. |
+| **IEC 60601-1-8 (Ed. 2.2, 2006+AMD1:2012+AMD2:2020)** | This service is the intended source of the sepsis risk signal for alarms. It raises no alarm conditions today; mapping `risk_level` to alarm priorities is **Planned**. The latency targets are the project's own; clause 6.4, "Disclosure of delays", informed the decision to measure and publish latency. |
 | **HL7 FHIR R4 — ClinicalImpression / RiskAssessment** | The prediction payload (`risk_score`, `risk_level`, `confidence`) is structurally aligned with the FHIR `RiskAssessment` resource to enable downstream EHR integration via CDS Hooks. |
 | **ISO 14971:2019 §7 (Risk Control)** | On-device inference is the primary risk control for the hazard "delayed sepsis recognition." Reducing nuisance alarms through suppression is **Planned**. The current `confidence` field is not a risk control: it mirrors the risk score, so a threshold on it would only hide lower-scored patients. |
 | **HIPAA § 164.312** | Inference executes entirely on-device. No vitals or predictions leave the device network boundary during inference. Privacy is architectural, not policy-dependent. |
 | **IEC 62304:2015 §8 (configuration management)** | The model file path, window size, and MQTT topics are software configurable items (SCIs) subject to change control. Model updates must pass the CI input-shape and sanity checks; an accuracy gate is **Planned**. |
-| **FDA AI/ML-Based SaMD Action Plan (2021)** | `model_latency_ms` in every prediction payload constitutes performance monitoring data. A model version audit trail to support a Predetermined Change Control Plan is **Planned** (NFR-003). |
+| **FDA AI/ML-Based SaMD Action Plan (2021)** | `model_latency_ms` in every prediction payload illustrates performance monitoring data. A model version audit trail to support a Predetermined Change Control Plan is **Planned** (NFR-003). |
 
 ---
 

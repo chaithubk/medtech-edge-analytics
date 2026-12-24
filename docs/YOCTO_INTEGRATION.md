@@ -23,7 +23,8 @@ Use this repository as a source in your Yocto recipe, install the model during
 
 ```bitbake
 SUMMARY = "MedTech sepsis model artifact"
-LICENSE = "CLOSED"
+LICENSE = "Apache-2.0"
+LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
 
 SRC_URI = "git://github.com/chaithubk/medtech-edge-analytics.git;protocol=https;branch=main"
 

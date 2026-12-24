@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-PhysioNet Sample Data Processor
+Generated Sample Data Processor
 
-Reads committed sample PhysioNet PSV files and harmonizes them to the
+Reads generated PSV files (PhysioNet 2019 column layout, no PhysioNet data) and harmonizes them to the
 internal data contract for model training. This ensures the model always
 trains with realistic sepsis and non-sepsis cases.
 
@@ -53,7 +53,7 @@ def compute_qsofa(row):
 
 
 def process_sample_data():
-    """Read and harmonize committed PhysioNet sample data."""
+    """Read and harmonize the generated sample data."""
 
     sample_dir = Path("data/physionet_sample/training_setA")
 
@@ -181,7 +181,7 @@ def main():
     """Main processor."""
 
     print("=" * 70)
-    print("PhysioNet Sample Data Processor")
+    print("Generated Sample Data Processor")
     print("=" * 70)
     print()
 

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-Generate realistic PhysioNet-format sample PSV files for testing.
+Generate synthetic sample PSV files in the PhysioNet 2019 column layout.
+
+Every value is a random number from this script. No PhysioNet data is used.
 
 Creates 45 patient records (25 healthy, 20 sepsis) with realistic vital sign
 time series data matching ICU monitoring patterns.
@@ -130,7 +132,7 @@ def main():
     num_sepsis = 20  # 20 sepsis patients
     total_patients = num_healthy + num_sepsis
 
-    print("Generating PhysioNet sample dataset...")
+    print("Generating synthetic sample dataset (PhysioNet 2019 column layout)...")
     print(f"Seed: {args.seed}")
     print(f"Target: {total_patients} patients ({num_healthy} healthy, {num_sepsis} sepsis)")
     print()

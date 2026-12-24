@@ -76,11 +76,9 @@ def load_dataset() -> Tuple[pd.DataFrame, object, object]:  # type: ignore
         except Exception as e:
             raise FileNotFoundError(
                 f"Dataset not found and could not load from available sources: {e}\n"
-                "Please either:\n"
-                "1. Download PhysioNet Challenge 2019:\n"
-                "   https://physionet.org/content/challenge-2019/1.0.0/\n"
-                "2. Generate Synthea data:\n"
-                "   SYNTHEA_PATIENTS=5000 bash scripts/generate_synthea_data.sh\n"
+                "Please run:\n"
+                "1. Generate sample data: python scripts/generate_sample_data.py\n"
+                "2. Process it: python src/process_fallback.py\n"
                 "See DATASET_SETUP.md for details."
             ) from e
     else:
