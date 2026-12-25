@@ -30,21 +30,42 @@
     "version": 4,
     "date": "2026-12-09",
     "change": "Retrained on the 20 inputs the service supplies. First model that works in the service.",
-    "trained_on": "Generated patients, seed 42",
+    "trained_on": "45 generated patients, seed 42",
     "sha256": "1f02b8e4c1cde97aeb5ff6073b7af7e639ec657bb5972f21fb09c907b67fced9",
     "generated": {
-      "patients": 45,
-      "auroc": 1.0,
-      "baseline_auroc": 0.994,
-      "hours_alerting_high": 0.348,
-      "ppv_high": 0.998
+      "patients": 5000,
+      "auroc": 0.682,
+      "baseline_auroc": 0.755,
+      "hours_alerting_high": 0.579,
+      "ppv_high": 0.629
     },
     "real": {
       "patients": 40336,
-      "auroc": 0.594,
+      "auroc": 0.591,
       "baseline_auroc": 0.642,
-      "hours_alerting_high": 0.447,
-      "ppv_high": 0.024
+      "hours_alerting_high": 0.384,
+      "ppv_high": 0.025
+    }
+  },
+  {
+    "version": 5,
+    "date": "2026-12-25",
+    "change": "Trained on 20,000 patients that overlap like real ones instead of 45 easy ones. Temperature and white cell count replace four blood pressure inputs.",
+    "trained_on": "20,000 generated patients, seed 42",
+    "sha256": "9a6700b9a7c92e60823b9cc161c14132a8f7f3d341b791cc51ada8bc8c4065b3",
+    "generated": {
+      "patients": 5000,
+      "auroc": 0.797,
+      "baseline_auroc": 0.755,
+      "hours_alerting_high": 0.228,
+      "ppv_high": 0.853
+    },
+    "real": {
+      "patients": 40336,
+      "auroc": 0.653,
+      "baseline_auroc": 0.642,
+      "hours_alerting_high": 0.129,
+      "ppv_high": 0.044
     }
   }
 ]

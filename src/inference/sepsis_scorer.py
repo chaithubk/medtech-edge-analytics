@@ -24,7 +24,9 @@ _EPSILON = 1e-7
 # Feature positions:
 #  0- 4: hr_mean, hr_std, hr_min, hr_max, hr_trend
 #  5- 9: bp_sys_mean, bp_sys_std, bp_sys_min, bp_sys_max, bp_sys_trend
-# 10-14: bp_dia_mean, bp_dia_std, bp_dia_min, bp_dia_max, bp_dia_trend
+#    10: bp_dia_mean
+# 11-13: temp_mean, temp_std, temp_trend
+#    14: wbc_mean
 #    15: o2_mean
 #    16: rr_mean           (respiratory rate — v2)
 #    17: rr_trend          (respiratory rate dynamics — v2)
@@ -42,11 +44,11 @@ _NORM_MEANS = np.array(
         90.0,
         150.0,
         0.0,  # bp_sys
-        80.0,
-        8.0,
-        60.0,
-        100.0,
-        0.0,  # bp_dia
+        70.0,  # bp_dia_mean
+        37.0,
+        0.1,
+        0.0,  # temperature: mean, std, trend
+        10.0,  # wbc_mean
         96.0,  # o2_mean
         16.0,  # rr_mean  (normal ~12-20 bpm)
         0.0,  # rr_trend
@@ -67,11 +69,11 @@ _NORM_STDS = np.array(
         15.0,
         20.0,
         1.0,  # bp_sys
-        10.0,
-        4.0,
-        10.0,
-        10.0,
-        1.0,  # bp_dia
+        12.0,  # bp_dia_mean
+        0.8,
+        0.1,
+        0.05,  # temperature
+        5.0,  # wbc_mean
         2.0,  # o2_mean
         5.0,  # rr_mean
         1.0,  # rr_trend

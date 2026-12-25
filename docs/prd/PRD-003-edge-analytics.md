@@ -88,7 +88,7 @@ The **MedTech Edge Analytics** service is that on-device inference engine. It su
 | Schema compliance of prediction payloads | **100%** | Runtime validator + CI | **Implemented.** `src/mqtt/prediction_contract.py`, `tests/test_prediction_contract.py` |
 | Service uptime | **≥ 99.9%** in 24-hour integration test | Compose healthcheck + test harness | **Planned.** No 24-hour test exists. |
 
-The only model behavior check in CI is `tests/test_model_runtime_contract.py`. For each shipped model it asserts that one healthy profile scores `LOW` and one septic shock profile scores `HIGH`. That is a sanity check, not a sensitivity or specificity measurement. `src/train_and_convert.py` prints its final metrics on the full dataset, training samples included, and applies no pass threshold.
+The only model behavior check in CI is `tests/test_model_runtime_contract.py`. For each shipped model it asserts that one healthy profile scores `LOW` and one septic shock profile scores `HIGH`. That is a sanity check, not a sensitivity or specificity measurement. Measured scores for each model version are in `docs/model-history.md`; no pass threshold is enforced in CI.
 
 ---
 

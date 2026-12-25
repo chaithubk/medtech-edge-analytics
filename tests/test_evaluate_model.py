@@ -104,10 +104,10 @@ def test_report_has_aggregates_only(data_dir, tmp_path):
     everyone = report["groups"]["all"]
     assert (everyone["patients"], everyone["patients_with_sepsis"]) == (12, 6)
     assert everyone["hours"] == 72
-    for name in ("hourly_window", "held_value", "sirs_qsofa"):
+    for name in ("model", "sirs_qsofa"):
         assert everyone["scores"][name]["auroc"] == 1.0
         assert everyone["scores"][name]["auroc_ci95"] == [1.0, 1.0]
-    assert everyone["scores"]["held_value"]["thresholds"]["70"]["ppv"] == 1.0
+    assert everyone["scores"]["model"]["thresholds"]["70"]["ppv"] == 1.0
     assert "septic0" not in out.read_text()
 
 
@@ -126,3 +126,10 @@ def test_missing_data_or_model_fails(data_dir, tmp_path):
         ev.evaluate(tmp_path / "empty", MODEL)
     with pytest.raises(RuntimeError, match="Could not load"):
         ev.evaluate(data_dir, str(tmp_path / "missing.tflite"))
+
+
+def test_generated_patients_use_the_same_metrics():
+    report = ev.evaluate_generated(MODEL, patients=200, seed=5)
+    everyone = report["groups"]["all"]
+    assert (everyone["patients"], everyone["patients_with_sepsis"]) == (200, 100)
+    assert 0.5 < everyone["scores"]["model"]["auroc"] < 1.0

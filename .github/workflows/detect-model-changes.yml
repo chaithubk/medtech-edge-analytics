@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'src/train_and_convert.py'
+      - 'src/generated_patients.py'
       - '.github/workflows/detect-model-changes.yml'
 
 jobs:

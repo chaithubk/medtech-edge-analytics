@@ -26,18 +26,18 @@ import pandas as pd
 
 # Run as `python src/evaluate_model.py`: make the repo root importable.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from src.generated_patients import generate_windows, qsofa_score, sirs_score  # noqa: E402
 from src.inference.sepsis_scorer import SepsisScorer  # noqa: E402
 from src.inference.tflite_model import TFLiteModel  # noqa: E402
 from src.inference.vital_buffer import VitalBuffer  # noqa: E402
 from src.mqtt.mqtt_payload import _VITAL_RANGES  # noqa: E402
-from src.process_fallback import compute_qsofa, compute_sirs  # noqa: E402
 
 DEFAULT_MODEL_PATH = "models/imx8-compatible-sepsis.tflite"
 RANDOM_SEED = 42
 RISK_THRESHOLDS = (30.0, 70.0)  # LOW/MODERATE and MODERATE/HIGH cut-offs of the runtime
 
 # Challenge column -> runtime field, with the value used until the first measurement.
-# The fallbacks are the healthy means of scripts/generate_sample_data.py.
+# The fallbacks are ordinary healthy values.
 COLUMNS: Dict[str, Tuple[str, float]] = {
     "HR": ("hr", 72.0),
     "SBP": ("bp_sys", 118.0),
@@ -87,8 +87,8 @@ def load_patient(path: Path) -> Tuple[pd.DataFrame, np.ndarray, np.ndarray, int]
         vitals[field] = filled.fillna(fallback).astype(float)
     # The dataset has no mental status, so qSOFA here is 0-2, as in training.
     records = vitals.to_dict("records")
-    vitals["sirs_score"] = [compute_sirs(r) for r in records]
-    vitals["qsofa_score"] = [compute_qsofa(r) for r in records]
+    vitals["sirs_score"] = [sirs_score(r) for r in records]
+    vitals["qsofa_score"] = [qsofa_score(r) for r in records]
     return vitals, raw["SepsisLabel"].to_numpy(dtype=int), lactate_known, rejected
 
 
@@ -102,23 +102,18 @@ def _score_window(scorer: SepsisScorer, buffer: VitalBuffer) -> float:
 def score_patient(path: Path, scorer: SepsisScorer) -> PatientResult:
     """Score every hour of one patient.
 
-    - ``hourly_window``: statistics over the hourly rows so far, as in training.
-    - ``held_value``: the current hour held constant, which is what the device's
+    - ``model``: the hour's values held constant, which is what the device's
       10-minute window contains when vitals are only known once an hour.
     - ``sirs_qsofa``: baseline without a model.
     """
     vitals, labels, lactate_known, rejected = load_patient(path)
-    history = VitalBuffer()
-    hourly, held = [], []
+    model_scores = []
     for sample in vitals.to_dict("records"):
-        history.add_vital(sample)
-        hourly.append(_score_window(scorer, history))
-        current = VitalBuffer(size=1)
-        current.add_vital(sample)
-        held.append(_score_window(scorer, current))
+        window = VitalBuffer(size=1)
+        window.add_vital(sample)
+        model_scores.append(_score_window(scorer, window))
     scores = {
-        "hourly_window": np.array(hourly),
-        "held_value": np.array(held),
+        "model": np.array(model_scores),
         "sirs_qsofa": (vitals["sirs_score"] + vitals["qsofa_score"]).to_numpy(dtype=float),
     }
     return PatientResult(path.parent.name, labels, scores, lactate_known, rejected)
@@ -265,6 +260,21 @@ def evaluate(
         "values_outside_contract_range": sum(r.rejected_values for r in results),
         "groups": groups,
     }
+
+
+def evaluate_generated(model_path: str, patients: int, seed: int) -> Dict[str, Any]:
+    """Score generated patients; use a seed the model was not trained with."""
+    _init_worker(model_path)
+    assert _worker_scorer is not None
+    results = []
+    for window, label in zip(*generate_windows(patients, seed)):
+        stats = window.get_stats()
+        scores = {
+            "model": np.array([_score_window(_worker_scorer, window)]),
+            "sirs_qsofa": np.array([stats["sirs_score_mean"] + stats["qsofa_score_mean"]]),
+        }
+        results.append(PatientResult("generated", np.array([label]), scores, np.array([True]), 0))
+    return {"groups": {"all": summarize(results)}}
 
 
 def format_summary(report: Dict[str, Any]) -> str:

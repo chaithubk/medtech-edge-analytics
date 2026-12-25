@@ -9,9 +9,7 @@ pip install -r requirements-train.txt
 python src/train_pipeline.py --note "what changed and why"
 ```
 
-This generates 25 healthy and 20 sepsis series of random numbers, trains, exports, scores and records the model. [docs/model-history.md](docs/model-history.md) explains each step.
-
-The generated files use the column names and pipe-separated layout of the PhysioNet/CinC Challenge 2019 files. They contain none of its data, although the output folder is named `data/physionet_sample/`.
+This generates 20,000 patients from random numbers, trains, exports, scores and records the model. `src/generated_patients.py` describes the patients, and [docs/model-history.md](docs/model-history.md) explains each step.
 
 ## Real patient datasets are not training data
 
@@ -20,8 +18,4 @@ Do not add patient recordings to the repo, the training pipeline or a published 
 - **PhysioNet/CinC Challenge 2019:** de-identified data from real patients. Allowed for offline evaluation only, under the terms in [docs/real-patient-evaluation.md](docs/real-patient-evaluation.md).
 - **MIMIC-IV:** real patients, available only to credentialed users under a data use agreement. Not used here.
 
-`src/load_dataset.py` can still pick up files in `data/raw_physionet/`. Leave that folder empty, and keep evaluation data outside the repo.
-
-## Troubleshooting
-
-- **Only one class in the dataset:** `scripts/generate_sample_data.py` must produce both healthy and sepsis patients.
+Keep evaluation data outside the repo.

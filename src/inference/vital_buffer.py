@@ -127,6 +127,7 @@ class VitalBuffer:
         o2 = _arr("o2_sat")
         temp = _arr("temperature")
         rr = _arr("respiratory_rate")
+        wbc = _arr("wbc")
         lactate = _arr("lactate")
         sirs = _arr("sirs_score")
         qsofa = _arr("qsofa_score")
@@ -160,6 +161,7 @@ class VitalBuffer:
             # v2 clinical fields
             "rr_mean": float(np.mean(rr)),
             "rr_trend": _trend(rr),
+            "wbc_mean": float(np.mean(wbc)),
             "lactate_mean": float(np.mean(lactate)),
             "sirs_score_mean": float(np.mean(sirs)),
             "qsofa_score_mean": float(np.mean(qsofa)),
@@ -189,17 +191,14 @@ class VitalBuffer:
         Feature order (CRITICAL - must match model normalization constants):
           0-4:   hr_mean, hr_std, hr_min, hr_max, hr_trend
           5-9:   bp_sys_mean, bp_sys_std, bp_sys_min, bp_sys_max, bp_sys_trend
-          10-14: bp_dia_mean, bp_dia_std, bp_dia_min, bp_dia_max, bp_dia_trend
+          10:    bp_dia_mean
+          11-13: temp_mean, temp_std, temp_trend
+          14:    wbc_mean
           15:    o2_mean
           16:    rr_mean           (respiratory rate — v2 clinical field)
           17:    rr_trend          (respiratory rate dynamics — v2 clinical field)
           18:    lactate_mean      (lactate level — v2 clinical field)
           19:    sirs_qsofa_mean   (mean SIRS + mean qSOFA composite — v2 clinical field)
-
-        Note: temperature is available via get_stats() for monitoring/alerting
-        but is intentionally excluded from the ML vector.  The o2 statistics
-        beyond o2_mean (std/min/max/trend) were replaced by the four new v2
-        clinical features above to preserve the (1, 20) model input shape.
 
         Returns:
             np.ndarray of shape (1, 20) dtype float32.
@@ -222,10 +221,10 @@ class VitalBuffer:
                 stats["bp_sys_max"],
                 stats["bp_sys_trend"],
                 stats["bp_dia_mean"],
-                stats["bp_dia_std"],
-                stats["bp_dia_min"],
-                stats["bp_dia_max"],
-                stats["bp_dia_trend"],
+                stats["temp_mean"],
+                stats["temp_std"],
+                stats["temp_trend"],
+                stats["wbc_mean"],
                 stats["o2_mean"],
                 stats["rr_mean"],
                 stats["rr_trend"],
