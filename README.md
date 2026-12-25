@@ -1,6 +1,6 @@
 # MedTech Edge Analytics
 
-> Educational project for learning and practising systems engineering, built on public standards with synthetic data only. Not a clinical device.
+> Educational project for learning and practising systems engineering, built on public standards. The service, its training and its tests use synthetic data only; one [offline evaluation](docs/real-patient-evaluation.md) reads a public, de-identified dataset. Not a clinical device.
 
 Reads patient vitals from MQTT, scores sepsis risk with a LiteRT model (`.tflite`), and publishes the result. It is the only writer on `medtech/predictions/sepsis` and `medtech/predictions/status`.
 
@@ -63,6 +63,7 @@ pytest tests/ -v --cov=src
 | Contract pinning, topics, payload fields | [docs/contract-and-payloads.md](docs/contract-and-payloads.md) |
 | The 20 model features | [docs/feature-engineering.md](docs/feature-engineering.md) |
 | Repo layout, quality gates, Docker | [docs/development.md](docs/development.md) |
+| Offline evaluation on real, de-identified patients | [docs/real-patient-evaluation.md](docs/real-patient-evaluation.md) |
 | Project state, plans, thresholds, references | [docs/status-and-references.md](docs/status-and-references.md) |
 | Training and Yocto | [docs/pipeline-internals.md](docs/pipeline-internals.md), [docs/YOCTO_INTEGRATION.md](docs/YOCTO_INTEGRATION.md) |
 | Everything else | [docs/README.md](docs/README.md) |
