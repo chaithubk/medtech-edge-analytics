@@ -1,0 +1,19 @@
+{
+  "_comment": "Illustrative demo values for synthetic data. Not clinically validated, not for clinical use.",
+  "limits": [
+    {"code": "SEPSIS_RISK_HIGH", "signal": "risk_score", "priority": "MEDIUM", "raise": "above", "limit": 70, "clear_at": 60, "raise_count": 2, "clear_count": 3},
+    {"code": "HR_LOW", "signal": "hr", "priority": "HIGH", "raise": "below", "limit": 50, "clear_at": 55, "raise_count": 2, "clear_count": 2},
+    {"code": "HR_HIGH", "signal": "hr", "priority": "MEDIUM", "raise": "above", "limit": 120, "clear_at": 115, "raise_count": 2, "clear_count": 2},
+    {"code": "RR_LOW", "signal": "respiratory_rate", "priority": "HIGH", "raise": "below", "limit": 8, "clear_at": 10, "raise_count": 2, "clear_count": 2},
+    {"code": "RR_HIGH", "signal": "respiratory_rate", "priority": "MEDIUM", "raise": "above", "limit": 30, "clear_at": 28, "raise_count": 2, "clear_count": 2},
+    {"code": "SPO2_LOW", "signal": "o2_sat", "priority": "HIGH", "raise": "below", "limit": 90, "clear_at": 92, "raise_count": 2, "clear_count": 2},
+    {"code": "BP_SYS_LOW", "signal": "bp_sys", "priority": "HIGH", "raise": "below", "limit": 90, "clear_at": 95, "raise_count": 2, "clear_count": 2},
+    {"code": "BP_SYS_HIGH", "signal": "bp_sys", "priority": "MEDIUM", "raise": "above", "limit": 160, "clear_at": 155, "raise_count": 2, "clear_count": 2},
+    {"code": "TEMP_HIGH", "signal": "temperature", "priority": "MEDIUM", "raise": "above", "limit": 38.5, "clear_at": 38.0, "raise_count": 2, "clear_count": 2}
+  ],
+  "technical": {
+    "VITALS_STALE": "MEDIUM",
+    "VITALS_REJECTED": "LOW",
+    "ANALYTICS_DEGRADED": "LOW"
+  }
+}
