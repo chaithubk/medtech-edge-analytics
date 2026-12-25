@@ -10,6 +10,7 @@
 | **Affected Repos** | `medtech-edge-analytics`, `medtech-device-os` |
 | **Amended** | 2026-12-20: the runtime is LiteRT (`ai_edge_litert`), the supported successor to TFLite; the `.tflite` model format is unchanged. The device build runs the builtin kernels without XNNPACK, and hosts use the same resolver. See [device-os ADR-007](https://github.com/chaithubk/medtech-device-os/blob/main/docs/adr/ADR-007-litert-device-runtime.md). |
 | **Amended** | 2026-12-24: statements about latency evidence, CI model validation and model version logging corrected to match the code. The service raises no alarm conditions today, so "alarm path" below means the intended design. The decision is unchanged. See [PRD-003](../prd/PRD-003-edge-analytics.md) for status per requirement. |
+| **Amended** | 2026-12-25: board names removed; hardware choices are kept in medtech-device-os. The decision is unchanged. |
 
 ---
 
@@ -55,7 +56,7 @@ On-device inference eliminates all three risks architecturally. No vitals leave 
 
 An alarm is only useful if its delay is known and bounded. The < 100 ms inference latency is a project target, not a value from a standard. Cloud inference introduces three latency variables that cannot be deterministically bounded: network round-trip time, cloud endpoint queue depth, and cold-start latency.
 
-TFLite inference on ARM64 (NXP i.MX8MP class hardware) is expected to complete well within the < 100 ms target. This has not been measured: CI times one scoring call with a mocked model on the CI host. A p99 latency test on QEMU ARM64 is planned.
+TFLite inference on ARM64 hardware is expected to complete well within the < 100 ms target. This has not been measured: CI times one scoring call with a mocked model on the CI host. A p99 latency test on QEMU ARM64 is planned.
 
 ### 3. Offline Resilience
 
@@ -65,7 +66,7 @@ This directly addresses the ISO 14971 hazard: **"cloud network unavailability ca
 
 ### 4. TFLite vs. Full TensorFlow
 
-Full TensorFlow cannot run within the memory budget of a constrained ARM64 device (target: < 256 MB RSS for the full `medtech-edge-analytics` service). TFLite's quantized INT8 model format reduces the sepsis model size by approximately 4× versus FP32, enabling it to run within Yocto image constraints without a dedicated ML accelerator. TFLite also provides ARM-optimized XNNPACK delegate support for NEON SIMD acceleration on i.MX8MP.
+Full TensorFlow cannot run within the memory budget of a constrained ARM64 device (target: < 256 MB RSS for the full `medtech-edge-analytics` service). TFLite's quantized INT8 model format reduces the sepsis model size by approximately 4× versus FP32, enabling it to run within Yocto image constraints without a dedicated ML accelerator. TFLite also provides ARM-optimized XNNPACK delegate support for NEON SIMD acceleration.
 
 ### 5. Model Swappability
 
@@ -138,6 +139,6 @@ These standards and guidance documents are learning references. The concepts are
 ## Review Date
 
 This decision should be revisited if:
-- NXP i.MX8MP NPU (Neural Processing Unit) drivers become stable in Yocto — enabling hardware-accelerated inference that may warrant a runtime switch from TFLite CPU to NPU delegate
+- The target hardware includes an NPU (Neural Processing Unit), which may warrant a switch from CPU to NPU inference
 - The model complexity grows beyond the TFLite op subset (e.g., transformer architectures), requiring ONNX Runtime or full TF
 - A federated learning requirement is introduced, necessitating a cloud-coordinated inference architecture

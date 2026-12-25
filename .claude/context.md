@@ -85,5 +85,5 @@
 2. Label cohorts (sepsis vs. non-sepsis)
 3. Retrain model on real data
 4. Add explainability (SHAP)
-5. Deploy to production devices (i.MX8MP)
+5. Deploy to real hardware (boards: medtech-device-os)
 6. Clinical validation study
