@@ -43,3 +43,11 @@ def test_contract_pin_matches_manifest_version() -> None:
 
 def test_contract_pin_schema_file_exists() -> None:
     assert SCHEMA_PATH.exists(), f"Missing schema file referenced by contract pin: {SCHEMA_PATH}"
+
+
+def test_every_schema_named_in_the_pin_is_vendored() -> None:
+    pin = json.loads(PIN_PATH.read_text(encoding="utf-8"))
+    for group in ("predictions", "alarms"):
+        assert pin[group]["schemas"].keys() == pin[group]["local_schemas"].keys()
+        for path in pin[group]["local_schemas"].values():
+            assert (REPO_ROOT / path).is_file(), path

@@ -1,6 +1,6 @@
 # Alarm Rules
 
-> **Status: rule engine implemented, not yet connected.** `src/alarms/` holds the engine and its tests. The service does not publish alarms until the alarm contract is released and pinned.
+> **Status: implemented.** Rules and states are in `src/alarms/engine.py`, MQTT and timing in `src/alarms/service.py`.
 
 Educational demo on synthetic data, not for clinical use. The limits are illustrative, the method is ordinary threshold checking, and no conformity with an alarm standard is claimed.
 
@@ -27,8 +27,17 @@ Technical alarms (`VITALS_STALE`, `VITALS_REJECTED`, `ANALYTICS_DEGRADED`) have 
 - Technical alarms do not latch.
 - A condition that returns while latched reopens the same alarm.
 - When the patient changes, active alarms close under the previous patient. They never move to the new one.
-- `restore()` loads the last snapshot after a restart.
 
-## Known limit
+## Publishing
 
-The model reads its last 60 samples, so one bad sample can hold `risk_score` high for about 10 minutes. Counting predictions in a row cannot reject that. The vitals need a median filter before scoring, which comes with the change that connects the engine.
+- `medtech/alarms/state` holds every current alarm. It is retained and sent on every change and every 5 s. A consumer that stops receiving it must show that alarms are unavailable, not that there are none.
+- `medtech/alarms/events` carries one message per change. Events are not queued while the broker is away, so a gap in `sequence` means some were lost. The snapshot is the source of truth.
+- `medtech/alarms/ack` carries requests. The alarm is acknowledged only when the snapshot shows it.
+- After a restart the service reads its own retained snapshot before it evaluates anything. It waits 2 s, then starts empty.
+- Vitals whose timestamp is more than `VITALS_STALE_AFTER_S` away from this device's clock are not checked, so the clocks must agree.
+
+## Median filter before the model
+
+The model reads its last 60 samples, so one bad sample would hold `risk_score` high for about 10 minutes. The service therefore scores the median of the last 5 samples of each vital, which ignores one or two bad samples.
+
+The cost is no score for the first 4 samples of a new patient, or after a gap. Limit alarms use the unfiltered samples and do not wait.

@@ -43,6 +43,10 @@ Detailed upgrade and compatibility policy: `docs/contract-pinning.md`.
 | Subscribe | `medtech/vitals/latest` |
 | Publish | `medtech/predictions/sepsis` |
 | Publish (retained, last will) | `medtech/predictions/status` |
+| Publish (retained, on change and every 5 s) | `medtech/alarms/state` |
+| Publish | `medtech/alarms/events` |
+| Subscribe | `medtech/alarms/ack` |
+| Subscribe (own snapshot, read once after a restart) | `medtech/alarms/state` |
 
 The status is published on every broker connection and on change. It is `ok`
 while predictions can be published and `degraded` otherwise, including after a

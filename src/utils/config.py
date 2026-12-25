@@ -32,6 +32,10 @@ class Config:
     MQTT_TOPIC_PREDICTIONS: str = os.getenv("MQTT_TOPIC_PREDICTIONS", "medtech/predictions/sepsis")
     # Retained model health status; single writer = edge-analytics.
     MQTT_TOPIC_STATUS: str = os.getenv("MQTT_TOPIC_STATUS", "medtech/predictions/status")
+    # Alarms: edge writes state (retained) and events, and reads acknowledgements.
+    MQTT_TOPIC_ALARM_STATE: str = os.getenv("MQTT_TOPIC_ALARM_STATE", "medtech/alarms/state")
+    MQTT_TOPIC_ALARM_EVENTS: str = os.getenv("MQTT_TOPIC_ALARM_EVENTS", "medtech/alarms/events")
+    MQTT_TOPIC_ALARM_ACK: str = os.getenv("MQTT_TOPIC_ALARM_ACK", "medtech/alarms/ack")
     MQTT_QOS: int = int(os.getenv("MQTT_QOS", "1"))
 
     # Contract schema
@@ -49,6 +53,11 @@ class Config:
     MAX_VITAL_GAP_S: int = int(os.getenv("MAX_VITAL_GAP_S", "60"))
     VITAL_INTERVAL_S: int = int(os.getenv("VITAL_INTERVAL_S", "10"))
 
+    # Alarms
+    ALARM_RULES_PATH: str = os.getenv("ALARM_RULES_PATH", "")  # empty: src/alarms/rules.json
+    # Vitals older than this are stale. Must exceed twice the publisher interval.
+    VITALS_STALE_AFTER_S: int = int(os.getenv("VITALS_STALE_AFTER_S", "25"))
+
     # Scoring (illustrative demo value; not clinically validated)
     SEPSIS_THRESHOLD: float = float(os.getenv("SEPSIS_THRESHOLD", "0.5"))
 
@@ -62,4 +71,5 @@ class Config:
         assert cls.MQTT_PORT > 0, "MQTT_PORT must be > 0"
         assert cls.BUFFER_SIZE > 0, "BUFFER_SIZE must be > 0"
         assert cls.MAX_VITAL_GAP_S > 0, "MAX_VITAL_GAP_S must be > 0"
+        assert cls.VITALS_STALE_AFTER_S > 0, "VITALS_STALE_AFTER_S must be > 0"
         assert 0 <= cls.SEPSIS_THRESHOLD <= 1, "SEPSIS_THRESHOLD must be 0-1"

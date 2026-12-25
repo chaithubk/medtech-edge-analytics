@@ -16,6 +16,11 @@ Environment variables are defined in `src/utils/config.py`.
 | `BUFFER_SIZE` | `360` | Number of buffered vital samples |
 | `MAX_VITAL_GAP_S` | `60` | Longest time between two samples of one scoring window. A longer gap starts a new window. Must exceed the publisher interval |
 | `VITAL_INTERVAL_S` | `10` | Synthetic scenario publish interval |
+| `MQTT_TOPIC_ALARM_STATE` | `medtech/alarms/state` | Output: retained snapshot of every current alarm |
+| `MQTT_TOPIC_ALARM_EVENTS` | `medtech/alarms/events` | Output: one message per alarm change |
+| `MQTT_TOPIC_ALARM_ACK` | `medtech/alarms/ack` | Input: acknowledgement requests from the bedside UI |
+| `ALARM_RULES_PATH` | empty | Alarm rules file. Empty uses `src/alarms/rules.json` |
+| `VITALS_STALE_AFTER_S` | `25` | Vitals older than this are stale. Must exceed twice the publisher interval |
 | `LOGLEVEL` | `INFO` | Logging level |
 | `MEDTECH_VITALS_SCHEMA` | `/usr/share/medtech/contracts/vitals/vitals.schema.json` | Path to the canonical vitals JSON schema on the device rootfs. Set to copied schema (`contracts/vitals/vitals.schema.json`) for local development and CI. |
 

@@ -1,0 +1,184 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/chaithubk/medtech-telemetry-contract/schemas/alarms/alarm-event.schema.json",
+  "title": "MedTech Alarm Event",
+  "description": "Canonical payload on MQTT topic medtech/alarms/events. Single writer: medtech-edge-analytics. Never retained. One message per alarm transition, for the audit record and for acknowledgement results. Current alarms come from medtech/alarms/state, never from replaying events. Educational demo on synthetic data; not for clinical use.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "writer_session_id",
+    "sequence",
+    "timestamp_ms",
+    "event",
+    "alarm_id",
+    "condition",
+    "priority",
+    "patient_id",
+    "ack_id",
+    "actor_id",
+    "reason"
+  ],
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Contract version (SemVer) the publisher produced this payload against."
+    },
+    "writer_session_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Same value as in the alarm state snapshot."
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Increases by one with every event in a writer session. A gap means an event was lost."
+    },
+    "timestamp_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Time of the transition. Unix epoch milliseconds (UTC)."
+    },
+    "event": {
+      "type": "string",
+      "enum": [
+        "RAISED",
+        "CLEARED",
+        "ACKNOWLEDGED",
+        "ENDED",
+        "ACK_REJECTED"
+      ],
+      "description": "CLEARED: the condition went away. ENDED: the alarm left the state snapshot."
+    },
+    "alarm_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The alarm occurrence, or the requested alarm_id for ACK_REJECTED."
+    },
+    "condition": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+      "description": "Condition code, or null when a rejected request names an unknown alarm."
+    },
+    "priority": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        null
+      ]
+    },
+    "patient_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Synthetic patient identifier, or null."
+    },
+    "ack_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "actor_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Pseudonymous user identifier. Never a name."
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "UNKNOWN_ALARM",
+        "PATIENT_MISMATCH",
+        "EXPIRED",
+        "ALREADY_ACKED",
+        null
+      ],
+      "description": "Why an acknowledgement was rejected, or null."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "enum": [
+              "ACKNOWLEDGED",
+              "ACK_REJECTED"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "ack_id": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "ack_id": {
+            "type": "null"
+          },
+          "actor_id": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "ACK_REJECTED"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason": {
+            "type": "null"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}
