@@ -3,12 +3,11 @@ FROM python:3.11-bookworm
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1
 
-# Install system dependencies including Java 17 for Synthea
+# Install system dependencies
 RUN apt-get update && apt-get install -y \
     build-essential \
     git \
     vim \
-    openjdk-17-jre \
     nano \
     curl \
     wget \
