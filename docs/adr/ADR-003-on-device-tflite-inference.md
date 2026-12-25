@@ -113,8 +113,8 @@ The last column shows what a real product would need. This project does not plan
 
 | Governance Area | Current State | Production Requirement |
 |---|---|---|
-| Model training data | Synthetic (Synthea-modeled) | Retrospective clinical data with IRB approval |
-| Model validation | CI sanity check only: one healthy profile scores `LOW` and one septic shock profile scores `HIGH`. Sensitivity and specificity gates are planned | Clinical validation study (sensitivity/specificity on holdout set) |
+| Model training data | Synthetic (`src/generated_patients.py`) | Retrospective clinical data with IRB approval |
+| Model validation | CI sanity check only: one healthy profile scores `LOW` and one septic shock profile scores `HIGH`. An offline evaluation on public, de-identified patients is in `docs/real-patient-evaluation.md`; it is not a CI gate | Clinical validation study (sensitivity/specificity on holdout set) |
 | Model version tracking | Not implemented. Startup logs the model path only | `model_version` field in every prediction payload; fleet version audit |
 | Model update mechanism | Manual `MODEL_PATH` update + image rebuild | OTA signed model artifact delivery |
 | Regulatory classification | Not submitted | FDA 510(k) or De Novo for AI/ML-based SaMD (Class II) |

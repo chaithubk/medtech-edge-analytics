@@ -11,7 +11,7 @@ model versions for deterministic releases.
 	reviewable pull request (`model-update-sepsis-model`) containing the updated
 	model artifact; maintainers should review and merge the PR to incorporate
 	the model into `main`.
-- CI also creates model tags in format: `models/<synthea-version>-<timestamp>`
+- Each model has a version and checksum in `models/history.json`, shown in `docs/model-history.md`
 - No runtime download is required on target devices
 
 ## Integration Pattern
@@ -28,7 +28,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7ca
 
 SRC_URI = "git://github.com/chaithubk/medtech-edge-analytics.git;protocol=https;branch=main"
 
-# Pin to a tested commit that contains the desired model tag.
+# Pin to a tested commit whose models/history.json ends with the desired version.
 SRCREV = "<commit-sha>"
 
 S = "${WORKDIR}/git"
@@ -44,8 +44,8 @@ FILES:${PN} += "${datadir}/medtech/models/imx8-compatible-sepsis.tflite"
 
 ## Update Procedure for New Model
 
-1. Identify latest validated model tag from CI.
-2. Resolve tag to commit SHA.
+1. Pick the version in `docs/model-history.md`.
+2. Find the commit on `main` that added it.
 3. Update `SRCREV` in the Yocto recipe.
 4. Rebuild image and run smoke validation on target.
 
@@ -77,5 +77,5 @@ parity with the Yocto image and is recommended for day-to-day development.
 
 ## Security and Credentials
 
-- CI uses built-in `GITHUB_TOKEN` for model commit/tag actions.
+- CI uses built-in `GITHUB_TOKEN` for the model pull request.
 - No personal access token is required for normal model delivery flow.

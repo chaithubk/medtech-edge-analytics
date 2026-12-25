@@ -39,25 +39,13 @@ This PR contains changes to model architecture, features, training logic, or hyp
 
 **Action Required After Merge:**
 
-1. After this PR is merged to `main`, regenerate the model:
-   ```bash
-   python -m src.train_and_convert
-   ```
+Start the **Train Sepsis Model** workflow and say what changed. It opens a pull request with the new model and its row in the model history. To train locally instead:
 
-2. Verify the new model works with the smoke tests:
-   ```bash
-   bash tools/check_ci.sh
-   ```
+```bash
+python src/train_pipeline.py --note "what changed and why"
+```
 
-3. Create a model update PR to commit the new `models/imx8-compatible-sepsis.tflite` artifact.
-
-4. Tag the model commit:
-   ```bash
-   git tag models/$(cat synthea_version.txt)-$(date +%s)
-   git push origin models/$(cat synthea_version.txt)-$(date +%s)
-   ```
-
-See [pipeline-internals.md](docs/pipeline-internals.md) for full CI/CD model update workflow."""
+See [model-history.md](docs/model-history.md) for how a version is made and scored."""
 
     return comment
 

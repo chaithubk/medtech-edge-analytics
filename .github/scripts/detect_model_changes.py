@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Detect model-affecting changes in src/train_and_convert.py.
+Detect model-affecting changes in the training code.
 
 This script analyzes git diffs and identifies changes that require
 model regeneration based on predefined patterns.
@@ -24,10 +24,14 @@ import json
 import sys
 from pathlib import Path
 
+TRAINING_SOURCES = ["src/train_and_convert.py", "src/generated_patients.py"]
+
 # Patterns that require model regeneration
 MODEL_AFFECTING_PATTERNS = [
-    "def compute_stats",  # Feature engineering logic
-    "feature_cols",  # Feature selection/order
+    "Vital(",  # How generated patients look
+    "_SHARE",  # Mix of generated patients
+    "TRAINING_PATIENTS",  # Training set size
+    "WEIGHT_PENALTY",  # Hyperparameter: regularization
     "def build_model",  # Model architecture
     "keras.layers",  # Layer changes
     "learning_rate",  # Hyperparameter: learning rate
@@ -36,7 +40,6 @@ MODEL_AFFECTING_PATTERNS = [
     "optimizer",  # Optimizer changes
     "loss=",  # Loss function changes
     "BinaryCrossentropy",  # Loss function config
-    "class_weight",  # Training logic
     "validation_split",  # Training data handling
     "litert_quantizer",  # Quantization changes
     "static_wi8_ai8",  # Quantization recipe
@@ -57,7 +60,7 @@ def get_git_diff(base_branch: str, head_branch: str) -> str:
     """
     try:
         result = subprocess.run(
-            ["git", "diff", f"{base_branch}...{head_branch}", "--", "src/train_and_convert.py"],
+            ["git", "diff", f"{base_branch}...{head_branch}", "--", *TRAINING_SOURCES],
             capture_output=True,
             text=True,
             check=False,
@@ -97,7 +100,7 @@ def main():
     base_branch = subprocess.os.environ.get("BASE_BRANCH", base_branch)
     head_branch = subprocess.os.environ.get("HEAD_BRANCH", head_branch)
 
-    print(f"Comparing {base_branch}...{head_branch} in src/train_and_convert.py")
+    print(f"Comparing {base_branch}...{head_branch} in the training code")
     print()
 
     # Get the diff
@@ -110,7 +113,7 @@ def main():
             print(f"... ({len(diff_content)} chars total)")
         print()
     else:
-        print("No changes found in src/train_and_convert.py")
+        print("No changes found in the training code")
 
     # Check for model-affecting changes
     model_changed, matched_patterns = check_for_model_changes(diff_content)

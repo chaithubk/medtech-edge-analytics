@@ -1,0 +1,71 @@
+[
+  {
+    "version": 1,
+    "date": "2026-05-16",
+    "change": "First model. Took 11 inputs while the service supplies 20, so every scoring attempt failed.",
+    "trained_on": "One snapshot of 11 values per patient",
+    "sha256": "3a468bb1cc2da61de2383f3869d3f602d6110c5525a3238e0196bcb59026e69d",
+    "generated": null,
+    "real": null
+  },
+  {
+    "version": 2,
+    "date": "2026-05-16",
+    "change": "Automated retraining run. Same 11-input problem as v1.",
+    "trained_on": "One snapshot of 11 values per patient",
+    "sha256": "89bbd82f3e99d77175995fad7d41d07007cba6c157e96c572164edf1efbd50ab",
+    "generated": null,
+    "real": null
+  },
+  {
+    "version": 3,
+    "date": "2026-05-16",
+    "change": "Automated retraining run. Same 11-input problem as v1.",
+    "trained_on": "One snapshot of 11 values per patient",
+    "sha256": "46a510679317f4283b72252da0f50b08f9df208892bd541439a83a389a16aebd",
+    "generated": null,
+    "real": null
+  },
+  {
+    "version": 4,
+    "date": "2026-12-09",
+    "change": "Retrained on the 20 inputs the service supplies. First model that works in the service.",
+    "trained_on": "45 generated patients, seed 42",
+    "sha256": "1f02b8e4c1cde97aeb5ff6073b7af7e639ec657bb5972f21fb09c907b67fced9",
+    "generated": {
+      "patients": 5000,
+      "auroc": 0.682,
+      "baseline_auroc": 0.755,
+      "hours_alerting_high": 0.579,
+      "ppv_high": 0.629
+    },
+    "real": {
+      "patients": 40336,
+      "auroc": 0.591,
+      "baseline_auroc": 0.642,
+      "hours_alerting_high": 0.384,
+      "ppv_high": 0.025
+    }
+  },
+  {
+    "version": 5,
+    "date": "2026-12-25",
+    "change": "Trained on 20,000 patients that overlap like real ones instead of 45 easy ones. Temperature and white cell count replace four blood pressure inputs.",
+    "trained_on": "20,000 generated patients, seed 42",
+    "sha256": "9a6700b9a7c92e60823b9cc161c14132a8f7f3d341b791cc51ada8bc8c4065b3",
+    "generated": {
+      "patients": 5000,
+      "auroc": 0.797,
+      "baseline_auroc": 0.755,
+      "hours_alerting_high": 0.228,
+      "ppv_high": 0.853
+    },
+    "real": {
+      "patients": 40336,
+      "auroc": 0.653,
+      "baseline_auroc": 0.642,
+      "hours_alerting_high": 0.129,
+      "ppv_high": 0.044
+    }
+  }
+]

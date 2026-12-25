@@ -1,4 +1,4 @@
-# Training and model export only (src/train_and_convert.py, synthea pipeline,
+# Training and model export only (src/train_and_convert.py, train-model workflow,
 # Training Export CI job). Not installed in the runtime image.
 #
 # Separate from requirements.txt because TensorFlow 2.20+ wheels are built
