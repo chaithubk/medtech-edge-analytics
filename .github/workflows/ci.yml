@@ -89,7 +89,7 @@ jobs:
         run: pip install -r requirements-train.txt pytest pytest-cov
 
       - name: Export golden tests
-        run: pytest tests/test_model_export.py tests/test_training_runtime_parity.py --no-cov
+        run: pytest tests/test_model_export.py tests/test_training_runtime_parity.py tests/test_train_pipeline.py --no-cov
         timeout-minutes: 15
 
   # ─────────────────────────────────────────────────────────────────────────────

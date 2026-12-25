@@ -6,12 +6,10 @@ The shipped model is trained on generated data only. No patient recordings are u
 
 ```bash
 pip install -r requirements-train.txt
-python scripts/generate_sample_data.py --seed 42   # 25 healthy and 20 sepsis series, random numbers
-python src/process_fallback.py                     # writes data/processed/dataset.csv
-python src/train_and_convert.py                    # trains and exports the LiteRT model
+python src/train_pipeline.py --note "what changed and why"
 ```
 
-`.github/workflows/synthea_sepsis_pipeline.yml` runs the same steps and also generates Synthea records.
+This generates 25 healthy and 20 sepsis series of random numbers, trains, exports, scores and records the model. [docs/model-history.md](docs/model-history.md) explains each step.
 
 The generated files use the column names and pipe-separated layout of the PhysioNet/CinC Challenge 2019 files. They contain none of its data, although the output folder is named `data/physionet_sample/`.
 
@@ -26,5 +24,4 @@ Do not add patient recordings to the repo, the training pipeline or a published 
 
 ## Troubleshooting
 
-- **"No dataset available!":** run the generate and process steps above first.
-- **Only one class in the dataset:** the generated files are missing, so run `scripts/generate_sample_data.py` again.
+- **Only one class in the dataset:** `scripts/generate_sample_data.py` must produce both healthy and sepsis patients.

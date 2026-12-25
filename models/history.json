@@ -1,0 +1,50 @@
+[
+  {
+    "version": 1,
+    "date": "2026-05-16",
+    "change": "First model. Took 11 inputs while the service supplies 20, so every scoring attempt failed.",
+    "trained_on": "One snapshot of 11 values per patient",
+    "sha256": "3a468bb1cc2da61de2383f3869d3f602d6110c5525a3238e0196bcb59026e69d",
+    "generated": null,
+    "real": null
+  },
+  {
+    "version": 2,
+    "date": "2026-05-16",
+    "change": "Automated retraining run. Same 11-input problem as v1.",
+    "trained_on": "One snapshot of 11 values per patient",
+    "sha256": "89bbd82f3e99d77175995fad7d41d07007cba6c157e96c572164edf1efbd50ab",
+    "generated": null,
+    "real": null
+  },
+  {
+    "version": 3,
+    "date": "2026-05-16",
+    "change": "Automated retraining run. Same 11-input problem as v1.",
+    "trained_on": "One snapshot of 11 values per patient",
+    "sha256": "46a510679317f4283b72252da0f50b08f9df208892bd541439a83a389a16aebd",
+    "generated": null,
+    "real": null
+  },
+  {
+    "version": 4,
+    "date": "2026-12-09",
+    "change": "Retrained on the 20 inputs the service supplies. First model that works in the service.",
+    "trained_on": "Generated patients, seed 42",
+    "sha256": "1f02b8e4c1cde97aeb5ff6073b7af7e639ec657bb5972f21fb09c907b67fced9",
+    "generated": {
+      "patients": 45,
+      "auroc": 1.0,
+      "baseline_auroc": 0.994,
+      "hours_alerting_high": 0.348,
+      "ppv_high": 0.998
+    },
+    "real": {
+      "patients": 40336,
+      "auroc": 0.594,
+      "baseline_auroc": 0.642,
+      "hours_alerting_high": 0.447,
+      "ppv_high": 0.024
+    }
+  }
+]

@@ -63,9 +63,10 @@ pytest tests/ -v --cov=src
 | Contract pinning, topics, payload fields | [docs/contract-and-payloads.md](docs/contract-and-payloads.md) |
 | The 20 model features | [docs/feature-engineering.md](docs/feature-engineering.md) |
 | Repo layout, quality gates, Docker | [docs/development.md](docs/development.md) |
+| How the model is trained, and each version's scores | [docs/model-history.md](docs/model-history.md) |
 | Offline evaluation on real, de-identified patients | [docs/real-patient-evaluation.md](docs/real-patient-evaluation.md) |
 | Project state, plans, thresholds, references | [docs/status-and-references.md](docs/status-and-references.md) |
-| Training and Yocto | [docs/pipeline-internals.md](docs/pipeline-internals.md), [docs/YOCTO_INTEGRATION.md](docs/YOCTO_INTEGRATION.md) |
+| Training details and Yocto | [docs/pipeline-internals.md](docs/pipeline-internals.md), [docs/YOCTO_INTEGRATION.md](docs/YOCTO_INTEGRATION.md) |
 | Everything else | [docs/README.md](docs/README.md) |
 
 ## License

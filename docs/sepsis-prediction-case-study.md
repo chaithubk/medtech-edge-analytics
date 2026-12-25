@@ -1,3 +1,3 @@
 # Case Study: Sepsis Prediction with Synthetic Data
 
-This case study demonstrates the full pipeline: Synthea data generation, FHIR flattening, model training, quantization, and export for edge deployment. All steps are automated and reproducible. See `docs/pipeline-internals.md` for details.
+The case study is the model history itself: how each version was trained, what changed and how it scored on generated and real patients. See `docs/model-history.md`.
