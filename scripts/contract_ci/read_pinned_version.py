@@ -4,4 +4,4 @@
 import json
 from pathlib import Path
 
-print(json.loads(Path("contracts/vitals/contract-pin.json").read_text(encoding="utf-8"))["tag"])
+print(json.loads(Path("contracts/contract-pin.json").read_text(encoding="utf-8"))["tag"])

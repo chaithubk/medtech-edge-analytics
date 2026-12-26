@@ -61,7 +61,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .contract-schemas
-          key: contract-schemas-${{ hashFiles('contracts/vitals/contract-pin.json') }}
+          key: contract-schemas-${{ hashFiles('contracts/contract-pin.json') }}
 
       - name: Run unit tests
         run: pytest tests/ -v --cov=src --cov-report=xml --cov-report=term-missing --cov-fail-under=80
@@ -98,7 +98,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .contract-schemas
-          key: contract-schemas-${{ hashFiles('contracts/vitals/contract-pin.json') }}
+          key: contract-schemas-${{ hashFiles('contracts/contract-pin.json') }}
 
       - name: Export golden tests
         run: pytest tests/test_model_export.py tests/test_train_pipeline.py --no-cov

@@ -24,7 +24,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--tag", required=True)
 parser.add_argument("--commit", required=True)
 parser.add_argument("--manifest", required=True, help="manifest of the target release")
-parser.add_argument("--output", default="contracts/vitals/contract-pin.json")
+parser.add_argument("--output", default="contracts/contract-pin.json")
 args = parser.parse_args()
 
 manifest_path = pathlib.Path(args.manifest)

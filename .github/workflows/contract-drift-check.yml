@@ -98,5 +98,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.CD_PAT || github.token }}
         run: |
-          TAG="$(jq -r '.tag' contracts/vitals/contract-pin.json)"
+          TAG="$(jq -r '.tag' contracts/contract-pin.json)"
           bash .github/scripts/contract_helper_sync.sh verify "$TAG" src/utils/contract_compat.py tests/vectors/version-compat.json

@@ -8,7 +8,7 @@ import pytest
 from src.mqtt import prediction_contract as pc
 from tests.conftest import SCHEMA_DIR
 
-_PIN = pathlib.Path(__file__).resolve().parents[1] / "contracts" / "vitals" / "contract-pin.json"
+_PIN = pathlib.Path(__file__).resolve().parents[1] / "contracts" / "contract-pin.json"
 _CONTRACT_DIR = SCHEMA_DIR / "predictions"
 
 _RESULT = {

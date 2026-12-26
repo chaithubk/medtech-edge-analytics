@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 CONTRACTS_DIR = Path(__file__).parent.parent / "contracts"
-PIN = json.loads((CONTRACTS_DIR / "vitals" / "contract-pin.json").read_text(encoding="utf-8"))
+PIN = json.loads((CONTRACTS_DIR / "contract-pin.json").read_text(encoding="utf-8"))
 
 
 def test_pin_names_a_release_and_its_commit() -> None:

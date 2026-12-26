@@ -13,9 +13,9 @@ This repo keeps no copy of the schemas, only the pin. See
 
 Pinned revision metadata:
 
-- Tag: `contracts/vitals/contract-pin.json` (`tag`)
-- Commit SHA: `contracts/vitals/contract-pin.json` (`commit_sha`)
-- Compatibility: `contracts/vitals/contract-pin.json` (`compatibility.classification`)
+- Tag: `contracts/contract-pin.json` (`tag`)
+- Commit SHA: `contracts/contract-pin.json` (`commit_sha`)
+- Compatibility: `contracts/contract-pin.json` (`compatibility.classification`)
 
 A contract release starts the `Update Telemetry Contract` workflow, which opens a PR with
 the new pin. A weekly check catches missed releases.

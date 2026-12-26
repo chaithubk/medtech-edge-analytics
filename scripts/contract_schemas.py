@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-PIN_FILE = REPO / "contracts" / "vitals" / "contract-pin.json"
+PIN_FILE = REPO / "contracts" / "contract-pin.json"
 CACHE = REPO / ".contract-schemas"
 RETRY_DELAYS_S = (2, 5, 10, 20)
 

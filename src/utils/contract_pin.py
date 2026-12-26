@@ -62,8 +62,11 @@ def _resolve_contract_file(relative_path: pathlib.Path) -> pathlib.Path:
     return dirs[0] / relative_path
 
 
-# Pinned contract metadata file shared with platform orchestration.
-_CONTRACT_PIN_PATH = _resolve_contract_file(pathlib.Path("vitals") / "contract-pin.json")
+# The pin this service was built with. On the device the contracts directory also holds a pin,
+# for the image, so the one next to the code comes first. The container has only one.
+_CONTRACT_PIN_PATH = _REPO_ROOT / "contracts" / "contract-pin.json"
+if not _CONTRACT_PIN_PATH.exists():
+    _CONTRACT_PIN_PATH = _DEFAULT_CONTRACTS_DIR / "contract-pin.json"
 
 
 def _load_pinned_contract_version() -> str:

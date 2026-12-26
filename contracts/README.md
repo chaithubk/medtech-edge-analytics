@@ -1,7 +1,7 @@
 # Telemetry contract pin
 
 [medtech-telemetry-contract](https://github.com/chaithubk/medtech-telemetry-contract) owns the
-message schemas. This repo keeps no copy, only `vitals/contract-pin.json`: the release tag, its
+message schemas. This repo keeps no copy, only `contract-pin.json`: the release tag, its
 commit and the schemas this service uses. One pin covers vitals, predictions and alarms.
 
 | Where the schemas are needed | How they get there |

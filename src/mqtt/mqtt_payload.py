@@ -1,6 +1,6 @@
 """MQTT payload parsing and serialization for vital signs and predictions.
 
-Telemetry contract: pinned by tag and commit in contracts/vitals/contract-pin.json.
+Telemetry contract: pinned by tag and commit in contracts/contract-pin.json.
 
 Version handling (SemVer):
 - Payloads must carry ``version`` in SemVer format: ``"MAJOR.MINOR.PATCH"``.

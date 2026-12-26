@@ -82,7 +82,7 @@ runs:
           --network smoke-net \
           -v "$GITHUB_WORKSPACE/tests/smoke/stub_publisher.py:/smoke/stub_publisher.py:ro" \
           -v "$GITHUB_WORKSPACE/tests/fixtures/sample_vitals.json:/smoke/sample_vitals.json:ro" \
-          -v "$GITHUB_WORKSPACE/contracts/vitals/contract-pin.json:/smoke/contract-pin.json:ro" \
+          -v "$GITHUB_WORKSPACE/contracts/contract-pin.json:/smoke/contract-pin.json:ro" \
           -e MQTT_BROKER=smoke-broker \
           --entrypoint python \
           ${{ inputs.image }} /smoke/stub_publisher.py

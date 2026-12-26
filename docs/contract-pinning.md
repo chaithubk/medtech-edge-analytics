@@ -7,9 +7,9 @@ contract revision.
 
 The active contract revision is identified by:
 
-- Tag: `contracts/vitals/contract-pin.json` -> `tag`
-- Commit SHA: `contracts/vitals/contract-pin.json` -> `commit_sha`
-- Schema files in the contract repo: `contracts/vitals/contract-pin.json` -> `schemas`
+- Tag: `contracts/contract-pin.json` -> `tag`
+- Commit SHA: `contracts/contract-pin.json` -> `commit_sha`
+- Schema files in the contract repo: `contracts/contract-pin.json` -> `schemas`
 
 This repository keeps no copy of the schemas. See
 [contracts/README.md](../contracts/README.md) for how they reach tests and images.

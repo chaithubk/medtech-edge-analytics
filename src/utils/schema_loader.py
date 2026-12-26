@@ -4,7 +4,7 @@ At runtime the vitals JSON schema is loaded from the canonical on-device
 path so that the Yocto image is the single source of truth for the contract.
 
 The canonical schema file is ``vitals.schema.json`` (not a version-named file).
-Its content is pinned by the tag and commit in ``contracts/vitals/contract-pin.json``.
+Its content is pinned by the tag and commit in ``contracts/contract-pin.json``.
 
 Resolution order:
 1. ``MEDTECH_VITALS_SCHEMA`` environment variable (if set and non-empty).

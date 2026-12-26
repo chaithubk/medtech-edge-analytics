@@ -2,7 +2,7 @@
 
 Edge is the single writer for ``medtech/predictions/sepsis`` and
 ``medtech/predictions/status``. Every payload is validated against the schemas
-of the contract release in ``contracts/vitals/contract-pin.json`` before it is published.
+of the contract release in ``contracts/contract-pin.json`` before it is published.
 
 Schema directory resolution:
 1. ``MEDTECH_PREDICTIONS_SCHEMA_DIR`` environment variable, if set.

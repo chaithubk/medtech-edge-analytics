@@ -192,7 +192,7 @@ jobs:
             fi
           }
 
-          contract_version="$(python3 -c "import json;print(json.load(open('contracts/vitals/contract-pin.json'))['tag'].lstrip('v'))")"
+          contract_version="$(python3 -c "import json;print(json.load(open('contracts/contract-pin.json'))['tag'].lstrip('v'))")"
           printf -- "## What's Changed in %s (%s)\n\n" "$new_version" "$(date -u +%F)" > "$changelog_file"
           printf -- 'Contract: %s\n\n' "$contract_version" >> "$changelog_file"
           append_section "🚀 New Features" "$feat_file"
@@ -266,7 +266,7 @@ jobs:
       - name: Read pinned contract version
         id: contract
         run: |
-          echo "version=$(python3 -c "import json;print(json.load(open('contracts/vitals/contract-pin.json'))['tag'].lstrip('v'))")" >> "$GITHUB_OUTPUT"
+          echo "version=$(python3 -c "import json;print(json.load(open('contracts/contract-pin.json'))['tag'].lstrip('v'))")" >> "$GITHUB_OUTPUT"
 
       - name: Build and push image
         uses: docker/build-push-action@v5

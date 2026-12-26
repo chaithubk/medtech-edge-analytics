@@ -102,7 +102,7 @@ jobs:
         run: |
           TAG="${{ steps.tag.outputs.tag }}"
           COMMIT="${{ steps.tag.outputs.commit }}"
-          OLD_COMMIT=$(git show HEAD:contracts/vitals/contract-pin.json | jq -r .commit_sha)
+          OLD_COMMIT=$(git show HEAD:contracts/contract-pin.json | jq -r .commit_sha)
           COMPAT="${{ steps.compat.outputs.compat_class }}"
           BRANCH="chore/vendor-telemetry-contract-${TAG}"
 
@@ -112,7 +112,7 @@ jobs:
           git add contracts/ src/utils/contract_compat.py tests/vectors/version-compat.json
           git commit -m "chore: update telemetry contract to ${TAG}
 
-          - Updated contracts/vitals/contract-pin.json
+          - Updated contracts/contract-pin.json
           - Pinned to tag ${TAG} (commit ${COMMIT})
           - Compatibility class: ${COMPAT}"
           # Refresh the lease so a branch left by an earlier failed run is replaced.
@@ -157,7 +157,7 @@ jobs:
 
           ### Review checklist
           - [ ] Review the schema changes: https://github.com/chaithubk/medtech-telemetry-contract/compare/${OLD_COMMIT}...${COMMIT}
-          - [ ] Review metadata diff in \`contracts/vitals/contract-pin.json\`
+          - [ ] Review metadata diff in \`contracts/contract-pin.json\`
           - [ ] Verify CI passes (schema validation and contract evolution tests must pass)
           - [ ] If MINOR/BREAKING: update parser, fixtures, or add adapter layer as needed
           - [ ] If BREAKING: attach completed migration checklist before merging"
