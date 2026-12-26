@@ -1,5 +1,8 @@
 name: Train Sepsis Model
 
+# Started by hand only. The run downloads public patient records to the runner's
+# temporary folder and deletes them. Never cache, upload or print them; see the data
+# terms in docs/real-patient-evaluation.md.
 on:
   workflow_dispatch:
     inputs:
@@ -7,6 +10,11 @@ on:
         description: "What changed and why (shown in docs/model-history.md)"
         required: true
         type: string
+      score_test_set:
+        description: "Also score the test set. Only for a final version, once."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -16,10 +24,13 @@ concurrency:
   group: train-model-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  SOURCE: s3://physionet-open/challenge-2019/1.0.0/training
+
 jobs:
   train:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -34,11 +45,28 @@ jobs:
       - name: Install training dependencies
         run: pip install -r requirements-train.txt pytest pytest-cov
 
-      - name: Train, score and record a version
+      - name: Download the training set
+        run: |
+          aws configure set default.s3.max_concurrent_requests 64  # 20,000 small files
+          aws s3 sync --no-sign-request --only-show-errors "$SOURCE/training_setA/" "$RUNNER_TEMP/patients/training_setA/"
+
+      - name: Train and record a version
         id: train
         env:
           NOTE: ${{ inputs.note }}
-        run: python src/train_pipeline.py --note "$NOTE"
+        run: python src/train_pipeline.py --data-dir "$RUNNER_TEMP/patients" --note "$NOTE"
+
+      - name: Score the test set
+        if: inputs.score_test_set && steps.train.outputs.version != ''
+        run: |
+          rm -rf "$RUNNER_TEMP/patients"
+          aws s3 sync --no-sign-request --only-show-errors "$SOURCE/training_setB/" "$RUNNER_TEMP/patients/training_setB/"
+          python src/evaluate_model.py --data-dir "$RUNNER_TEMP/patients" --output "$RUNNER_TEMP/evaluation.json"
+          python src/train_pipeline.py --add-real-report "$RUNNER_TEMP/evaluation.json"
+
+      - name: Delete the patient records
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/patients"
 
       - name: Check the model against the service
         run: pytest tests/test_model_runtime_contract.py tests/test_train_pipeline.py --no-cov
@@ -46,24 +74,47 @@ jobs:
       - name: Publish the model history
         run: cat docs/model-history.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Open a pull request with the new version
+      - name: Save the model as an artifact
+        if: steps.train.outputs.version != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sepsis-model-v${{ steps.train.outputs.version }}
+          path: |
+            models/sepsis_model.tflite
+            models/history.json
+          if-no-files-found: error
+
+      - name: Open a pull request that replaces the model
         if: steps.train.outputs.version != ''
         uses: peter-evans/create-pull-request@v8.1.1
         with:
           token: ${{ secrets.CD_PAT || github.token }}
           add-paths: |
-            models
+            models/sepsis_model.tflite
+            models/history.json
             docs/model-history.md
-          commit-message: "feat(model): add sepsis model v${{ steps.train.outputs.version }}"
-          title: "feat(model): add sepsis model v${{ steps.train.outputs.version }}"
+          commit-message: "chore(model): update sepsis model to v${{ steps.train.outputs.version }}"
+          title: "chore(model): update sepsis model to v${{ steps.train.outputs.version }}"
           body: |
             ## Summary
-            - Adds sepsis model v${{ steps.train.outputs.version }}. What changed and how it scores is the top row of `docs/model-history.md`.
+            - Replaces `models/sepsis_model.tflite` with v${{ steps.train.outputs.version }}. What changed and how it scores is the top row of `docs/model-history.md`.
+
+            ## Related Issues
+            - None
+
+            ## Before the Change
+            - The previous row of `docs/model-history.md`.
+
+            ## After the Change
+            - The service loads v${{ steps.train.outputs.version }}.
+
+            ## Changes Made
+            - `models/sepsis_model.tflite`, `models/history.json`, `docs/model-history.md`
 
             ## Testing & Verification
-            - `pytest tests/test_model_runtime_contract.py tests/test_train_pipeline.py`: passed in run ${{ github.run_id }}
+            - `pytest tests/test_model_runtime_contract.py tests/test_train_pipeline.py --no-cov`: passed in run ${{ github.run_id }}
 
-            ## Before merging
-            - [ ] Scored on real patients (`docs/real-patient-evaluation.md`) and attached with `--add-real-report`
-          branch: "model-update-sepsis-model"
-          delete-branch: false
+            ## Checklist
+            - [ ] The test set columns are filled in, and the result is better than the current version
+          branch: "chore/update-sepsis-model"
+          delete-branch: true
