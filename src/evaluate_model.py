@@ -72,6 +72,9 @@ def load_patient(
 ) -> Tuple[pd.DataFrame, np.ndarray, np.ndarray, int]:
     """Return runtime vitals, labels, a lactate-measured mask and the count of rejected values.
 
+    The vitals are indexed by the hour in intensive care. It is not the row number:
+    a third of the records start later than hour 1.
+
     Gaps are filled with the last earlier value, never a later one, because the
     device could not have seen it. A value outside the contract range counts as
     not measured. ``unmeasured`` replaces the healthy values used until the first
@@ -96,6 +99,7 @@ def load_patient(
     records = vitals.to_dict("records")
     vitals["sirs_score"] = [sirs_score(r) for r in records]
     vitals["qsofa_score"] = [qsofa_score(r) for r in records]
+    vitals.index = pd.Index(raw["ICULOS"].astype(int))
     return vitals, raw["SepsisLabel"].to_numpy(dtype=int), lactate_known, rejected
 
 
@@ -126,7 +130,7 @@ def score_patient(path: Path, scorer: SepsisScorer) -> PatientResult:
         "model": np.array(model_scores),
         "sirs_qsofa": (vitals["sirs_score"] + vitals["qsofa_score"]).to_numpy(dtype=float),
     }
-    hours = np.arange(len(labels))
+    hours = vitals.index.to_numpy()
     return PatientResult(path.parent.name, labels, scores, lactate_known, rejected, hours)
 
 

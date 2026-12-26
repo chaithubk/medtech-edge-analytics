@@ -14,9 +14,10 @@ _WELL = "72|98|37|118|76|16|7|1.5|0"
 _SEPTIC = "118|88|39.4|84|52|29|17|5.2|1"
 
 
-def _write(path: Path, rows):
+def _write(path: Path, rows, first_hour=1):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join([_HEADER, *rows]) + "\n")
+    lines = [f"{_HEADER}|ICULOS", *(f"{row}|{hour}" for hour, row in enumerate(rows, first_hour))]
+    path.write_text("\n".join(lines) + "\n")
     return path
 
 
@@ -115,6 +116,14 @@ def test_parallel_run_matches_serial(data_dir):
     runs = [ev.evaluate(data_dir, MODEL, workers=n) for n in (1, 2)]
     # As text, because NaN (one hour group without septic patients) is not equal to itself.
     assert json.dumps(runs[0]) == json.dumps(runs[1])
+
+
+def test_hours_count_from_admission_not_from_the_first_row(tmp_path):
+    path = _write(tmp_path / "s" / "p.psv", [_WELL] * 3, first_hour=5)
+    model = ev.TFLiteModel(MODEL)
+    assert model.load()
+    scorer = ev.SepsisScorer(model)
+    assert ev.score_patient(path, scorer).hours.tolist() == [5, 6, 7]
 
 
 def test_refuses_placeholder_scores(data_dir):
