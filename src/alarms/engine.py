@@ -6,7 +6,7 @@ alarms, both shaped like the alarm payloads of the telemetry contract.
 
 States of an alarm:
   ACTIVE_UNACKED   condition present, not acknowledged
-  ACTIVE_ACKED     condition present, acknowledged
+  ACTIVE_ACKED     condition present, acknowledged; ACTIVE_UNACKED again if it gets worse
   LATCHED_UNACKED  patient condition gone, shown until acknowledged
 An alarm that has ended is removed.
 """
@@ -32,11 +32,14 @@ Key = Tuple[str, Optional[str]]
 
 
 class _Counter:
-    """Samples in a row past the limit, and in a row back inside it."""
+    """Samples in a row past the limit, back inside it, and worse than when acknowledged."""
 
     def __init__(self) -> None:
         self.breached = 0
         self.recovered = 0
+        self.worsened = 0
+        self.last_value: Optional[float] = None
+        self.acked_value: Optional[float] = None
         self.last_ms: Optional[int] = None
 
 
@@ -121,6 +124,10 @@ class AlarmEngine:
                     "actor_id": request["actor_id"],
                     "acked_at_ms": now_ms,
                 }
+                counter = self._counters.get(key[0])
+                if counter is not None:
+                    counter.acked_value = counter.last_value
+                    counter.worsened = 0
             return events
 
     def snapshot(self, now_ms: int) -> dict:
@@ -155,7 +162,9 @@ class AlarmEngine:
         """Load alarms from a contract-valid snapshot written before a restart.
 
         Conditions are then checked again by the next samples. An alarm whose
-        rule no longer exists could never clear, so it is dropped.
+        rule no longer exists could never clear, so it is dropped. The snapshot does
+        not hold the value that was acknowledged, so an acknowledged alarm is compared
+        with its limit instead. That can alert once too often, but never too late.
         """
         known = {rule.code for rule in self._limits} | set(self._technical)
         with self._lock:
@@ -170,8 +179,9 @@ class AlarmEngine:
     def _apply(self, rule: LimitRule, value: float, patient_id: str, now_ms: int) -> List[dict]:
         counter = self._counters.setdefault(rule.code, _Counter())
         if counter.last_ms is not None and abs(now_ms - counter.last_ms) > self._max_gap_ms:
-            counter.breached = counter.recovered = 0
+            counter.breached = counter.recovered = counter.worsened = 0
         counter.last_ms = now_ms
+        counter.last_value = value
         counter.breached = counter.breached + 1 if rule.breached(value) else 0
         counter.recovered = counter.recovered + 1 if rule.recovered(value) else 0
 
@@ -182,6 +192,11 @@ class AlarmEngine:
             return [self._raise(key, "patient", rule.priority, now_ms)]
         if active and counter.recovered >= rule.clear_count:
             return self._clear(key, now_ms)
+        if alarm is not None and alarm["state"] == ACTIVE_ACKED:
+            acked_value = rule.limit if counter.acked_value is None else counter.acked_value
+            counter.worsened = counter.worsened + 1 if rule.worsened(value, acked_value) else 0
+            if counter.worsened >= rule.raise_count:
+                return [self._raise(key, "patient", rule.priority, now_ms)]
         return []
 
     def _change_patient(self, patient_id: str, now_ms: int) -> List[dict]:
@@ -211,9 +226,10 @@ class AlarmEngine:
                 "ack": None,
             }
             self._alarms[key] = alarm
-        else:  # the condition returned while latched: same alarm
+        else:  # it returned while latched, or got worse while acknowledged: same alarm
             alarm["state"] = ACTIVE_UNACKED
             alarm["cleared_at_ms"] = None
+            alarm["ack"] = None
         return self._event("RAISED", alarm, now_ms)
 
     def _clear(self, key: Key, now_ms: int) -> List[dict]:

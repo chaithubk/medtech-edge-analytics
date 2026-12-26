@@ -19,6 +19,7 @@ class LimitRule:
     above: bool
     limit: float
     clear_at: float
+    worse_by: float
     raise_count: int
     clear_count: int
 
@@ -29,6 +30,17 @@ class LimitRule:
     def recovered(self, value: float) -> bool:
         """Return True if ``value`` is at or inside the clear level."""
         return value <= self.clear_at if self.above else value >= self.clear_at
+
+    def worsened(self, value: float, acked_value: float) -> bool:
+        """Return True if ``value`` is ``worse_by`` past the value that was acknowledged.
+
+        An acknowledged value inside the limit counts as the limit itself. A fall to 0
+        always counts, however small: the heart or the breathing stopped.
+        """
+        if self.above:
+            return value >= max(acked_value, self.limit) + self.worse_by
+        start = min(acked_value, self.limit)
+        return value <= start - self.worse_by or value <= 0 < start
 
 
 def _limit_rule(raw: dict) -> LimitRule:
@@ -41,11 +53,14 @@ def _limit_rule(raw: dict) -> LimitRule:
         above=raw["raise"] == "above",
         limit=float(raw["limit"]),
         clear_at=float(raw["clear_at"]),
+        worse_by=float(raw["worse_by"]),
         raise_count=int(raw["raise_count"]),
         clear_count=int(raw["clear_count"]),
     )
     if rule.breached(rule.clear_at):
         raise ValueError(f"{rule.code}: clear_at {rule.clear_at} is past the limit {rule.limit}")
+    if not rule.worse_by > 0:
+        raise ValueError(f"{rule.code}: worse_by must be above 0")
     if rule.raise_count < 1 or rule.clear_count < 1:
         raise ValueError(f"{rule.code}: raise_count and clear_count must be at least 1")
     return rule

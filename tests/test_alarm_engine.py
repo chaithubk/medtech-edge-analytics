@@ -117,6 +117,49 @@ def test_condition_returning_reopens_a_latched_alarm_but_not_an_ended_one(bench)
     assert bench.alarms()[0]["alarm_id"] != first["alarm_id"]
 
 
+WORSE = [
+    # rule, acknowledged value, just not worse enough, clearly worse
+    ("SPO2_LOW", 89, 84.1, 84),
+    ("HR_LOW", 45, 35.1, 35),
+    ("HR_HIGH", 130, 149.9, 150),
+    ("RR_LOW", 1, 0.1, 0),  # less than worse_by, but the breathing stopped
+]
+
+
+@pytest.mark.parametrize("code,acked,same,worse", WORSE, ids=[w[0] for w in WORSE])
+def test_acknowledged_alarm_alerts_again_when_clearly_worse(code, acked, same, worse, bench):
+    signal = next(r.signal for r in LIMITS if r.code == code)
+    bench.feed(acked, acked, signal=signal)
+    first = bench.alarms()[0]
+    bench.ack(first)
+    assert bench.feed(same, same, same, signal=signal) == []
+    assert bench.feed(worse, same, worse, signal=signal) == []  # one bad sample is not enough
+    assert bench.feed(worse, signal=signal) == ["RAISED"]
+    again = bench.alarms()[0]
+    assert again["alarm_id"] == first["alarm_id"]
+    assert (again["state"], again["ack"]) == ("ACTIVE_UNACKED", None)
+
+    # The next acknowledgement holds from the new value on.
+    bench.ack(again)
+    assert bench.feed(worse, worse, worse, signal=signal) == []
+
+
+def test_acknowledging_during_a_brief_recovery_starts_from_the_limit(bench):
+    bench.feed(40, 40, 80)
+    bench.ack(bench.alarms()[0])
+    assert bench.feed(52, 52, 45, 45) == []
+    assert bench.feed(40, 40) == ["RAISED"]
+
+
+def test_restart_compares_an_acknowledged_alarm_with_its_limit(bench):
+    bench.feed(86, 86, signal="o2_sat")
+    bench.ack(bench.alarms()[0])
+    after = Bench()
+    after.engine.restore(bench.engine.snapshot(bench.now))
+    assert after.feed(86, 86, signal="o2_sat") == []
+    assert after.feed(85, 85, signal="o2_sat") == ["RAISED"]
+
+
 def test_patient_change_never_moves_an_alarm(bench):
     bench.feed(130, 130)
     bench.ack(bench.alarms()[0])
@@ -238,10 +281,11 @@ def test_restore_drops_an_alarm_whose_rule_is_gone(bench):
         {"raise": "over"},
         {"priority": "URGENT"},
         {"raise_count": 0},
+        {"worse_by": 0},
         {"code": "HR_LOW"},
         {"limit": None},
     ],
-    ids=["clear-past-limit", "direction", "priority", "count", "duplicate", "no-limit"],
+    ids=["clear-past-limit", "direction", "priority", "count", "worse-by", "duplicate", "no-limit"],
 )
 def test_bad_rules_are_refused(change, tmp_path):
     raw = json.loads(DEFAULT_RULES_PATH.read_text(encoding="utf-8"))
