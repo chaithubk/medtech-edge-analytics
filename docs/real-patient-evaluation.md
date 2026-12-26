@@ -4,7 +4,22 @@ Educational result on public data. Not a clinical validation, and not evidence t
 
 ## Result
 
-Model v5 ranks septic hours better than adding up SIRS and qSOFA points, by a small margin. It is far from useful in practice: 96% of its HIGH hours are false alarms.
+The current model, v6, was trained on the training set with the same inputs as v5. It was scored once on the test set and met the rule fixed beforehand:
+
+| Test set, 20,000 patients | SIRS + qSOFA | v5 | v6 | Rule |
+|---|---|---|---|---|
+| AUROC at the same hour of stay | 0.642 | 0.635 | 0.665 | Higher than both |
+| AUROC overall | 0.653 | 0.668 | 0.695 | None |
+| False alarm hours per patient per day | | 2.27 | 2.00 | No more than v5 |
+| Patients with sepsis warned in the 12 hours before onset | | 52.7% | 54.2% | No fewer than v5 |
+
+No confidence interval was calculated for the differences from v5, and the gain in patients warned is small enough to be chance. v6 is far from useful in practice: about 95% of its HIGH hours are false alarms.
+
+The next section covers v5, which was trained on generated patients.
+
+## Result of v5
+
+v5 ranks septic hours better than adding up SIRS and qSOFA points, by a small margin.
 
 **The margin disappears at the same hour of stay.** Compared only with patients at the same hour in intensive care, v5 and the baseline are level: 0.635 and 0.642 on the test set, difference -0.007 (95% CI -0.022 to 0.007). See [Time in intensive care is a shortcut](#time-in-intensive-care-is-a-shortcut).
 

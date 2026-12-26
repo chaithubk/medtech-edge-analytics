@@ -1,6 +1,6 @@
 # MedTech Edge Analytics
 
-> Educational project for learning and practising systems engineering, built on public standards. The service and its tests use synthetic data only. Models may be trained and [evaluated](docs/real-patient-evaluation.md) offline on a public, de-identified dataset; the current one was trained on generated patients. Not a clinical device.
+> Educational project for learning and practising systems engineering, built on public standards. The service and its tests use synthetic data only. Models may be trained and [evaluated](docs/real-patient-evaluation.md) offline on a public, de-identified dataset; the current one was trained on it. Not a clinical device.
 
 Reads patient vitals from MQTT, scores sepsis risk with a LiteRT model (`.tflite`), and publishes the result. It is the only writer on `medtech/predictions/sepsis` and `medtech/predictions/status`.
 

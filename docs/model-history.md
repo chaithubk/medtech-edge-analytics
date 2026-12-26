@@ -19,7 +19,7 @@ Educational project. No version here is validated or meant for clinical use.
 
 The patient columns show AUROC: 0.5 is a coin toss and 1.0 separates septic from non-septic hours perfectly. "Hours at HIGH" is the share of all hours in which the model would raise its HIGH risk band.
 
-The baseline comparison above does not adjust for time in intensive care. At the same hour of stay, v5 and SIRS + qSOFA are [level](real-patient-evaluation.md#time-in-intensive-care-is-a-shortcut).
+The overall column rewards a model for knowing how long a patient has been in intensive care. The same-hour column [does not](real-patient-evaluation.md#time-in-intensive-care-is-a-shortcut).
 
 **Judge a version by the "test set, same hour" column.** The generated column only shows that the exported file works. The full results are in [real-patient-evaluation.md](real-patient-evaluation.md).
 
@@ -33,7 +33,7 @@ flowchart LR
     D --> E["5. Save the .tflite as an artifact<br/>and open a chore pull request"]
 ```
 
-Start the **Train Sepsis Model** workflow on GitHub and type a note, which becomes the "What changed" text. The run takes about 10 minutes. It opens a `chore(model)` pull request that replaces `models/sepsis_model.tflite` and adds the row. Nothing changes on `main` until that pull request is merged. If a step fails, the shipped model stays as it is.
+Start the **Train Sepsis Model** workflow on GitHub and type a note, which becomes the "What changed" text. The run takes about 10 minutes. It opens a `chore(model)` pull request that replaces `models/sepsis_model.tflite` and adds the row. Its description compares the new version with the current one and says whether each rule for replacing the model is met. Nothing changes on `main` until that pull request is merged. If a step fails, the shipped model stays as it is.
 
 For a final version, also tick **score_test_set**. The run then deletes the training set, downloads the test set, scores the new model once and fills in the test set columns. Leave it off while trying settings.
 

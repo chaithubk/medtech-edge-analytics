@@ -26,7 +26,8 @@ GENERATED = {
 
 
 def _report(checksum, auroc=0.7, baseline=0.6):
-    thresholds = {"70": {"hours_alerting": 0.25, "ppv": 0.05}}
+    alarms = {"false_alarm_hours_per_day": 1.234, "warned_before_onset": 0.6}
+    thresholds = {"70": {"hours_alerting": 0.25, "ppv": 0.05, **alarms}}
     scores = {
         "model": {"auroc": auroc, "same_hour_auroc": auroc, "thresholds": thresholds},
         "sirs_qsofa": {"auroc": baseline, "same_hour_auroc": baseline},
@@ -128,6 +129,25 @@ def test_real_report_goes_to_the_matching_version(repo, tmp_path):
     report.write_text(json.dumps(training_only))
     with pytest.raises(ValueError, match="only the test set"):
         tp.main(["--add-real-report", str(report)], repo)
+
+
+def test_comparison_applies_the_rule_for_replacing_a_model(capsys):
+    def version(number, auroc, alarms, warned):
+        real = {**GENERATED, "same_hour_auroc": auroc}
+        real |= {"false_alarm_hours_per_day": alarms, "warned_before_onset": warned}
+        return {"version": number, "real": real}
+
+    old = version(1, 0.65, 2.0, 0.5)
+    better = tp.render_comparison([old, version(2, 0.66, 2.0, 0.5)])
+    assert better.count("| Met |") == 3
+    assert "| 0.600 | 0.650 | 0.660 |" in better
+    worse = tp.render_comparison([old, version(2, 0.65, 2.1, 0.49)])
+    assert worse.count("**Not met**") == 3
+    assert "Do not merge" in tp.render_comparison([old, {"version": 2, "real": None}])
+    assert "no complete" in tp.render_comparison([{"version": 1, "real": None}, old])
+
+    assert tp.main(["--compare"]) == 0
+    assert f"v{HISTORY[-1]['version']}" in capsys.readouterr().out
 
 
 def test_note_and_data_are_required(repo):
