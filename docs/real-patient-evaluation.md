@@ -4,7 +4,7 @@ Educational result on public data. Not a clinical validation, and not evidence t
 
 ## Result
 
-The current model, v6, was trained on the training set with the same inputs as v5. It was scored once on the test set and met the rule fixed beforehand:
+The current model, v6, was trained on the training set with the same inputs as v5. On the test set it met all three marks of the rule used to replace v5:
 
 | Test set, 20,000 patients | SIRS + qSOFA | v5 | v6 | Rule |
 |---|---|---|---|---|
@@ -13,7 +13,22 @@ The current model, v6, was trained on the training set with the same inputs as v
 | False alarm hours per patient per day | | 2.27 | 2.00 | No more than v5 |
 | Patients with sepsis warned in the 12 hours before onset | | 52.7% | 54.2% | No fewer than v5 |
 
-No confidence interval was calculated for the differences from v5, and the gain in patients warned is small enough to be chance. v6 is far from useful in practice: about 95% of its HIGH hours are false alarms.
+v6 is far from useful in practice: about 95% of its HIGH hours are false alarms.
+
+**What the differences show.** These intervals were calculated after v6 was merged, from 1,000 resamples of the test set patients:
+
+| Difference | Value (95% CI) | Reading |
+|---|---|---|
+| Same-hour AUROC, v6 minus v5 | +0.030 (0.019 to 0.042) | v6 ranks patients better than v5 |
+| Same-hour AUROC, v6 minus SIRS + qSOFA | +0.023 (0.014 to 0.033) | A small lead over using no model |
+| False alarm hours per patient per day, v6 minus v5 | -0.26 (-0.31 to -0.23) | Fewer false alarms |
+| Patients with sepsis warned, v6 minus v5 | +1.5 points (-0.8 to +4.0) | **Not shown:** the gain could be chance |
+
+**How far to trust the rule:**
+
+- **The repo cannot prove that the rule came first.** The rule was written in private project notes 12 minutes before the scoring run. This repo first states it after the run, so a reader cannot check the order. The next rule should be committed before scoring.
+- **The rule was easier than the one before it.** An earlier candidate with 24 hours of history ([#78](https://github.com/chaithubk/medtech-edge-analytics/pull/78), closed) had to lead the better of v5 and SIRS + qSOFA by 0.03 and warn at least 5 points more patients than v5. v6 misses both marks, with 0.023 and 1.5 points. #78 met both but was closed because it raised 29% more false alarm hours than v5.
+- **The test set was not fresh.** v4, v5, the baseline, offline trials and #78 had already been scored on it, and the rule was chosen after those results were known.
 
 The next section covers v5, which was trained on generated patients.
 
@@ -23,7 +38,7 @@ v5 ranks septic hours better than adding up SIRS and qSOFA points, by a small ma
 
 **The margin disappears at the same hour of stay.** Compared only with patients at the same hour in intensive care, v5 and the baseline are level: 0.635 and 0.642 on the test set, difference -0.007 (95% CI -0.022 to 0.007). See [Time in intensive care is a shortcut](#time-in-intensive-care-is-a-shortcut).
 
-The public dataset has two parts. This project calls `training_setA` the **training set**: it is used to compare settings, and from now on to train. It calls `training_setB` the **test set**: it is scored once per final version.
+The public dataset has two parts. This project calls `training_setA` the **training set**: it is used to compare settings, and from now on to train. It calls `training_setB` the **test set**: the rule is to score it once per final version.
 
 | Data | Score | AUROC (95% CI) | AUPRC (95% CI) |
 |---|---|---|---|
