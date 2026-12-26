@@ -5,10 +5,10 @@ model versions for deterministic releases.
 
 ## Delivery Contract
 
-- Canonical model path in repository: `models/imx8-compatible-sepsis.tflite`
+- Canonical model path in repository: `models/sepsis_model.tflite`
 - Model updates are produced by CI after successful retraining.
 - NOTE: For safety and branch protection compliance CI creates or updates a
-	reviewable pull request (`model-update-sepsis-model`) containing the updated
+	reviewable pull request (`chore/update-sepsis-model`) containing the updated
 	model artifact; maintainers should review and merge the PR to incorporate
 	the model into `main`.
 - Each model has a version and checksum in `models/history.json`, shown in `docs/model-history.md`
@@ -35,11 +35,11 @@ S = "${WORKDIR}/git"
 
 do_install() {
 	install -d ${D}${datadir}/medtech/models
-	install -m 0644 ${S}/models/imx8-compatible-sepsis.tflite \
-		${D}${datadir}/medtech/models/imx8-compatible-sepsis.tflite
+	install -m 0644 ${S}/models/sepsis_model.tflite \
+		${D}${datadir}/medtech/models/sepsis_model.tflite
 }
 
-FILES:${PN} += "${datadir}/medtech/models/imx8-compatible-sepsis.tflite"
+FILES:${PN} += "${datadir}/medtech/models/sepsis_model.tflite"
 ```
 
 ## Update Procedure for New Model
@@ -53,7 +53,7 @@ FILES:${PN} += "${datadir}/medtech/models/imx8-compatible-sepsis.tflite"
 
 Point your inference service to the installed model path, for example:
 
-- `MODEL_PATH=/usr/share/medtech/models/imx8-compatible-sepsis.tflite`
+- `MODEL_PATH=/usr/share/medtech/models/sepsis_model.tflite`
 
 This keeps deployment deterministic and aligned with Yocto image contents.
 
@@ -69,7 +69,7 @@ set the environment variables locally:
 
 ```bash
 export MEDTECH_VITALS_SCHEMA=contracts/vitals/vitals.schema.json
-export MODEL_PATH=models/imx8-compatible-sepsis.tflite
+export MODEL_PATH=models/sepsis_model.tflite
 ```
 
 Both approaches are supported; the devcontainer copy provides the closest

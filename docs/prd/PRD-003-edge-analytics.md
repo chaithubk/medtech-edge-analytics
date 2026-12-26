@@ -98,7 +98,7 @@ The only model behavior check in CI is `tests/test_model_runtime_contract.py`. F
 
 - MQTT subscriber on topic `medtech/vitals/latest`
 - Sliding vitals buffer (`BUFFER_SIZE`, default 360 samples = 1 hour at a 10 s publish interval); features use the most recent 60 samples
-- TFLite model inference using `MODEL_PATH` (default: `models/imx8-compatible-sepsis.tflite`; deployments override it)
+- TFLite model inference using `MODEL_PATH` (default: `models/sepsis_model.tflite`; deployments override it)
 - Prediction payload publication on `medtech/predictions/sepsis`
 - Runtime schema validation of incoming vitals against vendored contract
 - Contract vendoring from `medtech-telemetry-contract`

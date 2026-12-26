@@ -40,11 +40,13 @@
       "ppv_high": 0.629
     },
     "real": {
-      "patients": 40336,
-      "auroc": 0.591,
-      "baseline_auroc": 0.642,
-      "hours_alerting_high": 0.384,
-      "ppv_high": 0.025
+      "patients": 20000,
+      "auroc": 0.598,
+      "baseline_auroc": 0.653,
+      "same_hour_auroc": 0.595,
+      "baseline_same_hour_auroc": 0.642,
+      "hours_alerting_high": 0.37,
+      "ppv_high": 0.02
     }
   },
   {
@@ -61,11 +63,13 @@
       "ppv_high": 0.853
     },
     "real": {
-      "patients": 40336,
-      "auroc": 0.653,
-      "baseline_auroc": 0.642,
-      "hours_alerting_high": 0.129,
-      "ppv_high": 0.044
+      "patients": 20000,
+      "auroc": 0.668,
+      "baseline_auroc": 0.653,
+      "same_hour_auroc": 0.635,
+      "baseline_same_hour_auroc": 0.642,
+      "hours_alerting_high": 0.105,
+      "ppv_high": 0.04
     }
   }
 ]

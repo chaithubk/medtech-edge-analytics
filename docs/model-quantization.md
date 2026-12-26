@@ -2,4 +2,4 @@
 
 After training, the sepsis model is exported and quantized with LiteRT tooling to the `.tflite` format for fast, efficient edge inference. Quantization is performed in `src/train_and_convert.py` using a representative dataset to enable integer-only operations for embedded hardware.
 
-The output artifact is always `models/imx8-compatible-sepsis.tflite`, validated for accuracy and compatibility. See `docs/pipeline-internals.md` for the full workflow and lineage.
+The output artifact is always `models/sepsis_model.tflite`, validated for accuracy and compatibility. See `docs/pipeline-internals.md` for the full workflow and lineage.
