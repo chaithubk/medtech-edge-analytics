@@ -351,7 +351,7 @@ def evaluate_generated(model_path: str, patients: int, seed: int) -> Dict[str, A
 
 
 def format_summary(report: Dict[str, Any]) -> str:
-    """Return a short plain-text table of the ranking metrics."""
+    """Return short plain-text tables of the ranking metrics and of the HIGH alarms."""
     lines = [f"{'group':<18}{'score':<12}{'AUROC':>7}{'same hour':>11}{'AUPRC':>8}"]
     for group, summary in report["groups"].items():
         for name, entry in summary["scores"].items():
@@ -359,6 +359,15 @@ def format_summary(report: Dict[str, Any]) -> str:
                 f"{group:<18}{name:<12}{entry['auroc']:>7.3f}"
                 f"{entry['same_hour_auroc']:>11.3f}{entry['auprc']:>8.3f}"
             )
+    lines += ["", f"{'model at HIGH':<18}{'false alarm h/day':>18}{'warned':>8}{'PPV':>7}"]
+    for group, summary in report["groups"].items():
+        high = summary["scores"]["model"]["thresholds"]["70"]
+        if "warned_before_onset" not in high:  # part of the hours only
+            continue
+        lines.append(
+            f"{group:<18}{high['false_alarm_hours_per_day']:>18.2f}"
+            f"{high['warned_before_onset']:>8.3f}{high['ppv']:>7.3f}"
+        )
     return "\n".join(lines)
 
 

@@ -95,7 +95,7 @@ def test_normalized_utility_is_zero_for_silence_and_one_for_best_alerts():
     assert ev.normalized_utility(results, "never", 70) == pytest.approx(0.0)
 
 
-def test_report_has_aggregates_only(data_dir, tmp_path):
+def test_report_has_aggregates_only(data_dir, tmp_path, capsys):
     out = tmp_path / "out" / "report.json"
     args = ["--data-dir", str(data_dir), "--model-path", MODEL, "--output", str(out)]
     assert ev.main([*args, "--workers", "1", "--bootstrap", "20"]) == 0
@@ -110,6 +110,8 @@ def test_report_has_aggregates_only(data_dir, tmp_path):
         assert everyone["scores"][name]["auroc_ci95"] == [1.0, 1.0]
     assert everyone["scores"]["model"]["thresholds"]["70"]["ppv"] == 1.0
     assert "septic0" not in out.read_text()
+    alarms = capsys.readouterr().out.split("model at HIGH")[1].splitlines()[1:]
+    assert [line.split()[0] for line in alarms] == ["all", "training_setA", "training_setB"]
 
 
 def test_parallel_run_matches_serial(data_dir):
