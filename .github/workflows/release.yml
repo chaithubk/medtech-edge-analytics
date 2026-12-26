@@ -285,10 +285,10 @@ jobs:
             org.medtech.contract.version=${{ steps.contract.outputs.version }}
 
   # ─────────────────────────────────────────────────────────────────────────────
-  # Smoke-test the published GHCR image end-to-end.
+  # Verify the published GHCR image end-to-end.
   # ─────────────────────────────────────────────────────────────────────────────
-  smoke-test-image:
-    name: Smoke Test published image
+  release-verification:
+    name: Release verification
     runs-on: ubuntu-latest
     needs: [publish-image, release]
     if: ${{ !inputs.prerelease }}   # skip for pre-releases (image was not pushed)

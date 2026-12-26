@@ -1,5 +1,5 @@
 # Training and model export only (src/train_and_convert.py, train-model workflow,
-# Training Export CI job). Not installed in the runtime image.
+# Training export CI job). Not installed in the runtime image.
 #
 # Separate from requirements.txt because TensorFlow 2.20+ wheels are built
 # against NumPy 2: under the runtime's numpy<2 pin Keras training segfaults.
