@@ -6,6 +6,8 @@ Educational result on public data. Not a clinical validation, and not evidence t
 
 Model v5 ranks septic hours better than adding up SIRS and qSOFA points, by a small margin. It is far from useful in practice: 96% of its HIGH hours are false alarms.
 
+**The margin disappears at the same hour of stay.** Compared only with patients at the same hour in intensive care, v5 and the baseline are level: 0.635 and 0.642 on hospital B, difference -0.007 (95% CI -0.022 to 0.007). See [Time in intensive care is a shortcut](#time-in-intensive-care-is-a-shortcut).
+
 | Data | Score | AUROC (95% CI) | AUPRC (95% CI) |
 |---|---|---|---|
 | **Hospital B, final check (20,000 patients)** | **Model v5** | **0.668 (0.654 to 0.683)** | **0.035 (0.032 to 0.040)** |
@@ -48,6 +50,10 @@ Alerts at the runtime's risk bands, both hospitals:
 No real record was used to train it. Hospital A did guide it: its summary figures were looked at, and about 25 settings of the generated patients and the network were compared on it before one was chosen. So the hospital A score is optimistic.
 
 Hospital B was scored once with v5, after it was fixed. It is not a perfectly clean test: v4 and the baseline had been scored on it earlier.
+
+## Time in intensive care is a shortcut
+
+In this dataset, patients who stay longer are far more likely to be labelled septic, because of how it was built. Time in intensive care alone scores as well as v5. Same-hour AUROC removes that advantage: it compares septic and non-septic patients only at the same hour of stay, so time alone scores 0.5. Use it next to the overall AUROC when judging a version.
 
 ## Limits
 
