@@ -40,7 +40,7 @@ python src/train_pipeline.py --note "what changed and why"
 
 It takes under a minute and needs no download. If a step fails, the shipped model stays as it is. To run it on GitHub instead, start the **Train Sepsis Model** workflow and type the note; it opens a pull request with the new model and its row.
 
-Step 6 is separate because real records must stay out of the repo and CI. Follow the download step in [real-patient-evaluation.md](real-patient-evaluation.md#reproduce), then attach the result:
+Step 6 is separate because hospital B should be scored once per version, not on every run. Follow the download step in [real-patient-evaluation.md](real-patient-evaluation.md#reproduce), then attach the result:
 
 ```bash
 python src/evaluate_model.py --data-dir ~/challenge-2019/training --output artifacts/evaluation.json
@@ -55,7 +55,7 @@ python src/train_pipeline.py --add-real-report artifacts/evaluation.json
 | The network or training settings | `src/train_and_convert.py` |
 | The 20 inputs | `src/inference/vital_buffer.py` and `src/inference/sepsis_scorer.py`, which the service also uses |
 
-Compare settings on hospital A only, and score hospital B once, when the version is final. Otherwise the settings end up fitted to the test, and the score stops meaning anything. Never train on real records: see the [data terms](real-patient-evaluation.md#data-terms-and-credit).
+Compare settings on hospital A only, and score hospital B once, when the version is final. Otherwise the settings end up fitted to the test, and the score stops meaning anything. Real records may be used for training, on hospital A only and offline: see the [data terms](real-patient-evaluation.md#data-terms-and-credit).
 
 ## Where the record lives
 

@@ -33,7 +33,7 @@ These rules apply to every branch, commit, PR description and review comment in 
 - MQTT single writer per topic: `medtech/vitals/latest` (vitals-publisher), `medtech/predictions/sepsis` (edge-analytics). Flag any topic or schema drift in the PR.
 - Payloads follow `chaithubk/medtech-telemetry-contract`; consumers pin it by tag and commit in `contract-pin.json`. Do not hand-edit vendored schemas.
 - No hardcoded hosts: read `MQTT_BROKER`, `MQTT_PORT` and other settings from the environment.
-- Synthetic data only. No PHI. One exception: offline model evaluation may read public, de-identified datasets under the terms in `docs/real-patient-evaluation.md`. Never commit those records, train on them or publish them over MQTT.
+- Everything sent over MQTT is synthetic. No PHI. The model may be trained and evaluated offline on public, de-identified datasets under the terms in `docs/real-patient-evaluation.md`. Only the manually started training workflow may download those records in CI. Never commit, cache or upload them, put them in an image or publish them over MQTT.
 
 ## Verify before opening a PR
 

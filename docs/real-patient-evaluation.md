@@ -67,16 +67,18 @@ aws s3 sync --no-sign-request s3://physionet-open/challenge-2019/1.0.0/training/
 python src/evaluate_model.py --data-dir ~/challenge-2019/training --output artifacts/evaluation.json
 ```
 
-The report holds aggregate metrics only. CI does not download the data; its tests use made-up patients.
+The report holds aggregate metrics only. Pull request and `main` checks do not download the data; their tests use made-up patients.
 
 ## Data terms and credit
 
-The [dataset page](https://physionet.org/content/challenge-2019/1.0.0/) states Creative Commons Attribution 4.0. The `LICENSE.txt` distributed with the files is the Open Database License (ODbL), which adds share-alike duties for republished data. This project stays within both:
+The [dataset page](https://physionet.org/content/challenge-2019/1.0.0/) states Creative Commons Attribution 4.0. The `LICENSE.txt` distributed with the files is the Open Database License (ODbL), which adds share-alike duties for republished data. Both allow reuse with credit. This project follows both:
 
-- use the data for offline evaluation only, with credit
-- never commit, publish or redistribute records or anything derived per patient
-- compare settings on hospital A (`training_setA`) only, and keep hospital B (`training_setB`) for one final score per version
-- never train a published model on its records, and never send them over MQTT
+- use the data for offline training and evaluation only, with credit
+- never commit, publish or redistribute records or anything derived per patient; a trained model and aggregate figures may be published
+- train and compare settings on hospital A (`training_setA`) only, and keep hospital B (`training_setB`) for one final score per version
+- publish the training code with any model trained on these records, and credit the dataset next to the model
+- download them in CI only in the manually started training workflow, and delete them with the runner: no cache, no artifact, no patient rows in logs
+- never send the records over MQTT
 - never try to identify a patient
 
 Contains information from [Early Prediction of Sepsis from Clinical Data: The PhysioNet/Computing in Cardiology Challenge 2019](https://physionet.org/content/challenge-2019/1.0.0/), which is made available here under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). This project filled gaps in the data and computed the metrics above; the dataset authors do not endorse it.
