@@ -6,9 +6,8 @@ Reads pipe-separated files in the PhysioNet/CinC Challenge 2019 layout (one file
 per patient, one row per hour), scores every hour with the runtime ``VitalBuffer``
 and ``SepsisScorer``, and reports aggregate metrics only.
 
-Evaluation only: nothing here trains a model, publishes to MQTT or writes
-per-patient output. See docs/real-patient-evaluation.md for the data terms,
-the method and the results.
+Nothing here trains a model, publishes to MQTT or writes per-patient output. See
+docs/real-patient-evaluation.md for the data terms, the method and the results.
 """
 
 import argparse
@@ -19,7 +18,7 @@ import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Dict, Iterator, List, NamedTuple, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -32,8 +31,10 @@ from src.inference.tflite_model import TFLiteModel  # noqa: E402
 from src.inference.vital_buffer import VitalBuffer  # noqa: E402
 from src.mqtt.mqtt_payload import _VITAL_RANGES  # noqa: E402
 
-DEFAULT_MODEL_PATH = "models/imx8-compatible-sepsis.tflite"
+DEFAULT_MODEL_PATH = "models/sepsis_model.tflite"
 RANDOM_SEED = 42
+HOUR_MS = 3_600_000
+WARNING_H = 12  # an alert counts as a warning this many hours before onset
 RISK_THRESHOLDS = (30.0, 70.0)  # LOW/MODERATE and MODERATE/HIGH cut-offs of the runtime
 
 # Challenge column -> runtime field, with the value used until the first measurement.
@@ -63,14 +64,18 @@ class PatientResult(NamedTuple):
     scores: Dict[str, np.ndarray]
     lactate_known: np.ndarray
     rejected_values: int
+    hours: np.ndarray  # hour of the stay, to compare patients at the same time
 
 
-def load_patient(path: Path) -> Tuple[pd.DataFrame, np.ndarray, np.ndarray, int]:
+def load_patient(
+    path: Path, unmeasured: Optional[Dict[str, float]] = None
+) -> Tuple[pd.DataFrame, np.ndarray, np.ndarray, int]:
     """Return runtime vitals, labels, a lactate-measured mask and the count of rejected values.
 
     Gaps are filled with the last earlier value, never a later one, because the
     device could not have seen it. A value outside the contract range counts as
-    not measured.
+    not measured. ``unmeasured`` replaces the healthy values used until the first
+    measurement.
     """
     raw = pd.read_csv(path, sep="|")
     vitals = pd.DataFrame(index=raw.index)
@@ -82,6 +87,8 @@ def load_patient(path: Path) -> Tuple[pd.DataFrame, np.ndarray, np.ndarray, int]
         outside = values.notna() & ~values.between(low, high)
         rejected += int(outside.sum())
         filled = values.mask(outside).ffill()
+        if unmeasured is not None:
+            fallback = unmeasured[field]
         if field == "lactate":
             lactate_known = filled.notna().to_numpy()
         vitals[field] = filled.fillna(fallback).astype(float)
@@ -99,24 +106,28 @@ def _score_window(scorer: SepsisScorer, buffer: VitalBuffer) -> float:
     return float(result["risk_score"])
 
 
+def patient_buffers(vitals: pd.DataFrame) -> Iterator[VitalBuffer]:
+    """Yield the service's buffer after each hour, holding that hour and the ones before it."""
+    buffer = VitalBuffer(size=1)
+    for hour, sample in enumerate(vitals.to_dict("records")):
+        buffer.add_vital({**sample, "timestamp": hour * HOUR_MS})
+        yield buffer
+
+
 def score_patient(path: Path, scorer: SepsisScorer) -> PatientResult:
     """Score every hour of one patient.
 
-    - ``model``: the hour's values held constant, which is what the device's
-      10-minute window contains when vitals are only known once an hour.
+    - ``model``: the service's score with one reading an hour.
     - ``sirs_qsofa``: baseline without a model.
     """
     vitals, labels, lactate_known, rejected = load_patient(path)
-    model_scores = []
-    for sample in vitals.to_dict("records"):
-        window = VitalBuffer(size=1)
-        window.add_vital(sample)
-        model_scores.append(_score_window(scorer, window))
+    model_scores = [_score_window(scorer, buffer) for buffer in patient_buffers(vitals)]
     scores = {
         "model": np.array(model_scores),
         "sirs_qsofa": (vitals["sirs_score"] + vitals["qsofa_score"]).to_numpy(dtype=float),
     }
-    return PatientResult(path.parent.name, labels, scores, lactate_known, rejected)
+    hours = np.arange(len(labels))
+    return PatientResult(path.parent.name, labels, scores, lactate_known, rejected, hours)
 
 
 def auroc_auprc(scores: np.ndarray, labels: np.ndarray, weights: np.ndarray) -> Tuple[float, float]:
@@ -132,6 +143,56 @@ def auroc_auprc(scores: np.ndarray, labels: np.ndarray, weights: np.ndarray) -> 
     alerts = tp + fp
     precision = np.divide(tp, alerts, out=np.zeros_like(tp), where=alerts > 0)
     return auroc, float(np.sum(pos * precision) / tp[-1])
+
+
+class SameHourAuroc:
+    """AUROC over pairs of patients at the same hour of their stay (ties count half).
+
+    Time in intensive care alone predicts the label in the Challenge data. Comparing
+    only equal hours removes that advantage: time alone scores 0.5. The sort is done
+    once, so bootstrap weights are cheap.
+    """
+
+    def __init__(self, scores: np.ndarray, labels: np.ndarray, hours: np.ndarray) -> None:
+        self._order = np.lexsort((scores, hours))
+        s, h = scores[self._order], hours[self._order]
+        self._labels = labels[self._order].astype(float)
+        new = np.r_[True, (s[1:] != s[:-1]) | (h[1:] != h[:-1])]
+        self._tie = np.cumsum(new) - 1
+        tie_hour = h[new]
+        new_hour = np.r_[True, tie_hour[1:] != tie_hour[:-1]]
+        self._hour_start = np.flatnonzero(new_hour)
+        self._hour = np.cumsum(new_hour) - 1
+
+    def __call__(self, weights: np.ndarray) -> float:
+        w = weights[self._order]
+        pos = np.bincount(self._tie, w * self._labels)
+        neg = np.bincount(self._tie, w * (1 - self._labels))
+        before = np.cumsum(neg) - neg
+        lower = before - before[self._hour_start][self._hour]
+        pairs = np.add.reduceat(pos, self._hour_start) * np.add.reduceat(neg, self._hour_start)
+        won = float((pos * (lower + neg / 2)).sum())
+        return won / float(pairs.sum()) if pairs.sum() else float("nan")
+
+
+def early_warning(results: List[PatientResult], name: str, threshold: float) -> Dict[str, float]:
+    """Return false alarm hours and the share of patients warned before onset.
+
+    A false alarm is an alerting hour of a patient who never has sepsis. A patient
+    is warned by any alert in the ``WARNING_H`` hours before onset. Patients labelled
+    from their first hour are left out, because their onset time is unknown.
+    """
+    quiet = [r.scores[name] >= threshold for r in results if not r.labels.any()]
+    warned = []
+    for r in results:
+        if r.labels.any() and not r.labels[0]:
+            onset = int(np.argmax(r.labels)) + LABEL_LEAD_H
+            alerts = r.scores[name][max(0, onset - WARNING_H) : onset] >= threshold
+            warned.append(bool(alerts.any()))
+    return {
+        "false_alarm_hours_per_day": float(np.concatenate(quiet).mean() * 24) if quiet else 0.0,
+        "warned_before_onset": _ratio(sum(warned), len(warned)),
+    }
 
 
 def hourly_utility(labels: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
@@ -184,6 +245,7 @@ def summarize(
     if not mask_lactate:
         keep = np.ones_like(keep)
     labels = np.concatenate([r.labels for r in results])[keep]
+    hours = np.concatenate([r.hours for r in results])[keep]
     patient = np.repeat(np.arange(len(results)), [len(r.labels) for r in results])[keep]
     draws = np.random.default_rng(RANDOM_SEED).multinomial(
         len(results), np.full(len(results), 1 / len(results)), size=bootstrap
@@ -198,18 +260,26 @@ def summarize(
     for name in results[0].scores:
         scores = np.concatenate([r.scores[name] for r in results])[keep]
         auroc, auprc = auroc_auprc(scores, labels, np.ones(len(labels)))
-        entry: Dict[str, Any] = {"auroc": auroc, "auprc": auprc}
+        same_hour = SameHourAuroc(scores, labels, hours)
+        entry: Dict[str, Any] = {
+            "auroc": auroc,
+            "auprc": auprc,
+            "same_hour_auroc": same_hour(np.ones(len(labels))),
+        }
         if bootstrap:
             samples = [auroc_auprc(scores, labels, d[patient].astype(float)) for d in draws]
             low, high = np.nanpercentile(np.array(samples), [2.5, 97.5], axis=0)
             entry["auroc_ci95"] = [float(low[0]), float(high[0])]
             entry["auprc_ci95"] = [float(low[1]), float(high[1])]
+            repeats = [same_hour(d[patient].astype(float)) for d in draws]
+            entry["same_hour_auroc_ci95"] = np.nanpercentile(repeats, [2.5, 97.5]).tolist()
         if name != "sirs_qsofa":
             entry["thresholds"] = {}
             for threshold in RISK_THRESHOLDS:
                 metrics = threshold_metrics(scores, labels, threshold)
-                if not mask_lactate:  # utility needs every hour of a stay
+                if not mask_lactate:  # these need every hour of a stay
                     metrics["utility"] = normalized_utility(results, name, threshold)
+                    metrics.update(early_warning(results, name, threshold))
                 entry["thresholds"][f"{threshold:.0f}"] = metrics
         summary["scores"][name] = entry
     return summary
@@ -248,10 +318,8 @@ def evaluate(
         results = [_score_file(f) for f in files]
 
     groups = {"all": summarize(results, bootstrap)}
-    sites = sorted({r.site for r in results})
-    if len(sites) > 1:
-        for site in sites:
-            groups[site] = summarize([r for r in results if r.site == site], bootstrap)
+    for site in sorted({r.site for r in results}):
+        groups[site] = summarize([r for r in results if r.site == site], bootstrap)
     if any(r.lactate_known.any() for r in results):
         groups["lactate_measured"] = summarize(results, bootstrap, mask_lactate=True)
     return {
@@ -273,18 +341,19 @@ def evaluate_generated(model_path: str, patients: int, seed: int) -> Dict[str, A
             "model": np.array([_score_window(_worker_scorer, window)]),
             "sirs_qsofa": np.array([stats["sirs_score_mean"] + stats["qsofa_score_mean"]]),
         }
-        results.append(PatientResult("generated", np.array([label]), scores, np.array([True]), 0))
+        one = np.array([True])
+        results.append(PatientResult("generated", np.array([label]), scores, one, 0, np.zeros(1)))
     return {"groups": {"all": summarize(results)}}
 
 
 def format_summary(report: Dict[str, Any]) -> str:
     """Return a short plain-text table of the ranking metrics."""
-    lines = [f"{'group':<18}{'score':<16}{'AUROC':>7}{'AUPRC':>8}{'hours septic':>14}"]
+    lines = [f"{'group':<18}{'score':<12}{'AUROC':>7}{'same hour':>11}{'AUPRC':>8}"]
     for group, summary in report["groups"].items():
         for name, entry in summary["scores"].items():
             lines.append(
-                f"{group:<18}{name:<16}{entry['auroc']:>7.3f}{entry['auprc']:>8.3f}"
-                f"{summary['hours_labelled_sepsis']:>14.3f}"
+                f"{group:<18}{name:<12}{entry['auroc']:>7.3f}"
+                f"{entry['same_hour_auroc']:>11.3f}{entry['auprc']:>8.3f}"
             )
     return "\n".join(lines)
 
