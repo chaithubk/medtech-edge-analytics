@@ -61,8 +61,8 @@ jobs:
         run: |
           rm -rf "$RUNNER_TEMP/patients"
           aws s3 sync --no-sign-request --only-show-errors "$SOURCE/training_setB/" "$RUNNER_TEMP/patients/training_setB/"
-          python src/evaluate_model.py --data-dir "$RUNNER_TEMP/patients" --output "$RUNNER_TEMP/evaluation.json"
-          python src/train_pipeline.py --add-real-report "$RUNNER_TEMP/evaluation.json"
+          python src/evaluate_model.py --data-dir "$RUNNER_TEMP/patients" --output artifacts/evaluation.json
+          python src/train_pipeline.py --add-real-report artifacts/evaluation.json
 
       - name: Delete the patient records
         if: always()
@@ -82,6 +82,7 @@ jobs:
           path: |
             models/sepsis_model.tflite
             models/history.json
+            artifacts/evaluation.json
           if-no-files-found: error
 
       - name: Open a pull request that replaces the model

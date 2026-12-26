@@ -148,8 +148,11 @@ def _write_made_up_patients(folder, patients=120, hours=30):
             ill = np.clip((np.arange(hours) - rng.integers(0, 15)) / 10, 0, 1)
         values = well + ill[:, None] * change + rng.normal(0, 0.1, (hours, 8)) * np.abs(change)
         cells = np.where(rng.random((hours, 8)) < 0.2, "NaN", values.round(1).astype(str))
-        rows = ["|".join([*row, str(int(x > 0.3))]) for row, x in zip(cells, ill)]
-        header = "HR|O2Sat|Temp|SBP|DBP|Resp|WBC|Lactate|SepsisLabel"
+        rows = [
+            "|".join([*row, str(int(x > 0.3)), str(hour)])
+            for hour, (row, x) in enumerate(zip(cells, ill), 1)
+        ]
+        header = "HR|O2Sat|Temp|SBP|DBP|Resp|WBC|Lactate|SepsisLabel|ICULOS"
         (folder / f"p{i:03}.psv").write_text("\n".join([header, *rows]) + "\n")
 
 

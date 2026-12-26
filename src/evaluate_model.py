@@ -72,6 +72,9 @@ def load_patient(
 ) -> Tuple[pd.DataFrame, np.ndarray, np.ndarray, int]:
     """Return runtime vitals, labels, a lactate-measured mask and the count of rejected values.
 
+    The vitals are indexed by the hour in intensive care. It is not the row number:
+    a third of the records start later than hour 1.
+
     Gaps are filled with the last earlier value, never a later one, because the
     device could not have seen it. A value outside the contract range counts as
     not measured. ``unmeasured`` replaces the healthy values used until the first
@@ -96,6 +99,7 @@ def load_patient(
     records = vitals.to_dict("records")
     vitals["sirs_score"] = [sirs_score(r) for r in records]
     vitals["qsofa_score"] = [qsofa_score(r) for r in records]
+    vitals.index = pd.Index(raw["ICULOS"].astype(int))
     return vitals, raw["SepsisLabel"].to_numpy(dtype=int), lactate_known, rejected
 
 
@@ -126,7 +130,7 @@ def score_patient(path: Path, scorer: SepsisScorer) -> PatientResult:
         "model": np.array(model_scores),
         "sirs_qsofa": (vitals["sirs_score"] + vitals["qsofa_score"]).to_numpy(dtype=float),
     }
-    hours = np.arange(len(labels))
+    hours = vitals.index.to_numpy()
     return PatientResult(path.parent.name, labels, scores, lactate_known, rejected, hours)
 
 
@@ -347,7 +351,7 @@ def evaluate_generated(model_path: str, patients: int, seed: int) -> Dict[str, A
 
 
 def format_summary(report: Dict[str, Any]) -> str:
-    """Return a short plain-text table of the ranking metrics."""
+    """Return short plain-text tables of the ranking metrics and of the HIGH alarms."""
     lines = [f"{'group':<18}{'score':<12}{'AUROC':>7}{'same hour':>11}{'AUPRC':>8}"]
     for group, summary in report["groups"].items():
         for name, entry in summary["scores"].items():
@@ -355,6 +359,15 @@ def format_summary(report: Dict[str, Any]) -> str:
                 f"{group:<18}{name:<12}{entry['auroc']:>7.3f}"
                 f"{entry['same_hour_auroc']:>11.3f}{entry['auprc']:>8.3f}"
             )
+    lines += ["", f"{'model at HIGH':<18}{'false alarm h/day':>18}{'warned':>8}{'PPV':>7}"]
+    for group, summary in report["groups"].items():
+        high = summary["scores"]["model"]["thresholds"]["70"]
+        if "warned_before_onset" not in high:  # part of the hours only
+            continue
+        lines.append(
+            f"{group:<18}{high['false_alarm_hours_per_day']:>18.2f}"
+            f"{high['warned_before_onset']:>8.3f}{high['ppv']:>7.3f}"
+        )
     return "\n".join(lines)
 
 
