@@ -13,7 +13,6 @@ Use this index to find the canonical document for each operational topic.
 
 - Quantization overview: `model-quantization.md`
 - What the model needs from the hardware, and next steps: `edge-inference-benchmarking.md`
-- Explainability note: `SHAP-explainability.md`
 - Validation note: `clinical-ml-validation.md`
 - Offline evaluation on real, de-identified patients: `real-patient-evaluation.md`
 - Alert debouncing note: `alert-debouncing-logic.md`
