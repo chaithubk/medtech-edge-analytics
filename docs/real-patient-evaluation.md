@@ -45,6 +45,7 @@ Alerts at the runtime's risk bands, both sets:
 - **Contract ranges:** a value outside the telemetry contract range counts as not measured.
 - **Feature window:** the current hour's values held constant. That is what the device's 10-minute window contains when vitals are known once an hour.
 - **Baseline:** SIRS + qSOFA from the same filled values.
+- **Same-hour AUROC, early warning and false alarms:** the report also gives the AUROC at the same hour of stay, the share of patients with sepsis who get a HIGH score in the 12 hours before onset, and the HIGH hours per day of patients without sepsis.
 - **Confidence intervals:** 500 bootstrap resamples of whole patients, because the hours of one patient are not independent.
 
 ### How real patients influenced v5
@@ -85,7 +86,7 @@ The [dataset page](https://physionet.org/content/challenge-2019/1.0.0/) states C
 - never commit, publish or redistribute records or anything derived per patient; a trained model and aggregate figures may be published
 - train and compare settings on the training set only, and keep the test set for one final score per version
 - publish the training code with any model trained on these records, and credit the dataset next to the model
-- download them in CI only in the manually started training workflow, and delete them with the runner: no cache, no artifact, no patient rows in logs
+- download them in CI only in the manually started training workflow, and delete them before the run uploads anything: no cache, no artifact, no patient rows in logs
 - never send the records over MQTT
 - never try to identify a patient
 

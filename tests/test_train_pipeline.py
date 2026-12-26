@@ -3,21 +3,36 @@
 import json
 import shutil
 
+import numpy as np
 import pytest
 
 import src.train_pipeline as tp
+from src.evaluate_model import evaluate
 
 HISTORY = json.loads((tp.REPO / "models/history.json").read_text("utf-8"))
 SHIPPED = tp.REPO / "models" / tp.MODEL_NAME
+DATA = ["--data-dir", "unused"]
+
+
+GENERATED = {
+    "patients": 5000,
+    "auroc": 0.99,
+    "baseline_auroc": 0.6,
+    "same_hour_auroc": 0.99,
+    "baseline_same_hour_auroc": 0.6,
+    "hours_alerting_high": 0.25,
+    "ppv_high": 0.05,
+}
 
 
 def _report(checksum, auroc=0.7, baseline=0.6):
     thresholds = {"70": {"hours_alerting": 0.25, "ppv": 0.05}}
     scores = {
-        "model": {"auroc": auroc, "thresholds": thresholds},
-        "sirs_qsofa": {"auroc": baseline},
+        "model": {"auroc": auroc, "same_hour_auroc": auroc, "thresholds": thresholds},
+        "sirs_qsofa": {"auroc": baseline, "same_hour_auroc": baseline},
     }
-    return {"model_sha256": checksum, "groups": {"all": {"patients": 1234, "scores": scores}}}
+    group = {"patients": 1234, "scores": scores}
+    return {"model_sha256": checksum, "groups": {tp.TEST_SITE: group}}
 
 
 @pytest.fixture
@@ -27,8 +42,7 @@ def repo(tmp_path):
     (root / "docs").mkdir()
     shutil.copy(tp.REPO / "models/history.json", root / "models")
     shutil.copy(tp.REPO / "docs/model-history.md", root / "docs")
-    for name in (tp.MODEL_NAME, *tp.ALIAS_NAMES):
-        shutil.copy(SHIPPED, root / "models" / name)
+    shutil.copy(SHIPPED, root / "models")
     return root
 
 
@@ -37,20 +51,20 @@ def fake_training(monkeypatch):
     """Replace the slow training step; the returned dict holds the model bytes."""
     trained = {"bytes": SHIPPED.read_bytes() + b"\0"}
 
-    def train(workdir):
+    def train(workdir, _data_dir):
         (workdir / "models").mkdir()
         path = workdir / "models" / tp.MODEL_NAME
         path.write_bytes(trained["bytes"])
         return path
 
     monkeypatch.setattr(tp, "train", train)
-    monkeypatch.setattr(tp, "score_holdout", lambda *_: tp.summarize_group(_report("x", 0.99)))
+    monkeypatch.setattr(tp, "score_holdout", lambda *_: GENERATED)
     return trained
 
 
-def test_shipped_models_are_the_latest_recorded_version():
-    for name in (tp.MODEL_NAME, *tp.ALIAS_NAMES):
-        assert tp._checksum(tp.REPO / "models" / name) == HISTORY[-1]["sha256"]
+def test_shipped_model_is_the_latest_recorded_version():
+    assert tp._checksum(SHIPPED) == HISTORY[-1]["sha256"]
+    assert [p.name for p in (tp.REPO / "models").glob("*.tflite")] == [tp.MODEL_NAME]
     assert [e["version"] for e in HISTORY] == list(range(1, len(HISTORY) + 1))
 
 
@@ -64,18 +78,17 @@ def test_training_records_a_version_and_installs_the_model(
 ):
     outputs = tmp_path / "outputs"
     monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
-    assert tp.main(["--note", "wider | overlap\nof patients"], repo) == 0
+    assert tp.main(["--note", "wider | overlap\nof patients", *DATA], repo) == 0
 
     history = json.loads((repo / "models/history.json").read_text())
     entry = history[-1]
     assert history[:-1] == HISTORY
     assert entry["change"] == "wider | overlap of patients"
     assert entry["real"] is None
-    for name in (tp.MODEL_NAME, *tp.ALIAS_NAMES):
-        assert tp._checksum(repo / "models" / name) == entry["sha256"]
+    assert tp._checksum(repo / "models" / tp.MODEL_NAME) == entry["sha256"]
     page = (repo / "docs/model-history.md").read_text()
     assert f"**Current model: v{entry['version']}.** It has not been scored" in page
-    assert "wider \\| overlap of patients | 0.990 | not run | not run |" in page
+    assert "wider \\| overlap of patients | 0.990 | not run | not run | not run |" in page
     assert outputs.read_text() == f"version={entry['version']}\n"
 
 
@@ -83,7 +96,7 @@ def test_identical_model_is_not_recorded(repo, fake_training, monkeypatch, tmp_p
     outputs = tmp_path / "outputs"
     monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
     fake_training["bytes"] = SHIPPED.read_bytes()
-    assert tp.main(["--note", "no change"], repo) == 0
+    assert tp.main(["--note", "no change", *DATA], repo) == 0
     assert json.loads((repo / "models/history.json").read_text()) == HISTORY
     assert outputs.read_text() == "version=\n"
 
@@ -94,7 +107,7 @@ def test_failed_training_leaves_the_shipped_model(repo, monkeypatch):
 
     monkeypatch.setattr(tp.subprocess, "run", fail)
     with pytest.raises(tp.subprocess.CalledProcessError):
-        tp.main(["--note", "x"], repo)
+        tp.main(["--note", "x", *DATA], repo)
     assert tp._checksum(repo / "models" / tp.MODEL_NAME) == HISTORY[-1]["sha256"]
 
 
@@ -103,32 +116,53 @@ def test_real_report_goes_to_the_matching_version(repo, tmp_path):
     report.write_text(json.dumps(_report(HISTORY[-1]["sha256"])))
     assert tp.main(["--add-real-report", str(report)], repo) == 0
     page = (repo / "docs/model-history.md").read_text()
-    assert "On 1,234 real patients it scores 0.700" in page
-    assert "so the model beats the baseline" in page
+    assert "On the 1,234 patients of the test set it scores 0.700 at the same hour" in page
+    assert "with no model, scores 0.600." in page
 
     report.write_text(json.dumps(_report("unknown")))
     with pytest.raises(ValueError, match="No version"):
         tp.main(["--add-real-report", str(report)], repo)
 
+    training_only = _report(HISTORY[-1]["sha256"])
+    training_only["groups"] = {"training_setA": training_only["groups"][tp.TEST_SITE]}
+    report.write_text(json.dumps(training_only))
+    with pytest.raises(ValueError, match="only the test set"):
+        tp.main(["--add-real-report", str(report)], repo)
 
-def test_note_is_required(repo):
-    for args in ([], ["--note", "  "]):
+
+def test_note_and_data_are_required(repo):
+    for args in (DATA, ["--note", "  ", *DATA], ["--note", "x"]):
         with pytest.raises(SystemExit):
             tp.main(args, repo)
 
 
-def test_holdout_patients_differ_from_training_patients():
-    assert tp.HOLDOUT_SEED != tp.RANDOM_SEED
+def _write_made_up_patients(folder, patients=120, hours=30):
+    """Write random patients in the dataset's file format; every second one becomes ill."""
+    rng = np.random.default_rng(0)
+    folder.mkdir(parents=True)
+    well = np.array([80, 97, 36.8, 120, 70, 17, 9, 1.5])
+    change = np.array([35, -6, 1.8, -30, -20, 10, 8, 3])
+    for i in range(patients):
+        ill = np.zeros(hours)
+        if i % 2:
+            ill = np.clip((np.arange(hours) - rng.integers(0, 15)) / 10, 0, 1)
+        values = well + ill[:, None] * change + rng.normal(0, 0.1, (hours, 8)) * np.abs(change)
+        cells = np.where(rng.random((hours, 8)) < 0.2, "NaN", values.round(1).astype(str))
+        rows = ["|".join([*row, str(int(x > 0.3))]) for row, x in zip(cells, ill)]
+        header = "HR|O2Sat|Temp|SBP|DBP|Resp|WBC|Lactate|SepsisLabel"
+        (folder / f"p{i:03}.psv").write_text("\n".join([header, *rows]) + "\n")
 
 
-def test_full_training_run(repo):
-    """Real training; runs in the Training Export CI job (requirements-train.txt)."""
+def test_full_training_run(repo, tmp_path):
+    """Real training on made-up patients; runs in the Training Export CI job."""
     pytest.importorskip("keras")
     pytest.importorskip("litert_quantizer")
-    # Training is repeatable, so forget the current version or nothing new is recorded.
-    (repo / "models/history.json").write_text(json.dumps(HISTORY[:-1]))
-    assert tp.main(["--note", "end-to-end check"], repo) == 0
+    _write_made_up_patients(tmp_path / "data" / "training_setA")
+    args = ["--note", "end-to-end check", "--data-dir", str(tmp_path / "data")]
+    assert tp.main(args, repo) == 0
     entry = json.loads((repo / "models/history.json").read_text())[-1]
     assert entry["change"] == "end-to-end check"
     assert entry["generated"]["patients"] == tp.HOLDOUT_PATIENTS
-    assert entry["generated"]["auroc"] > 0.7
+    # The made-up patients are easy to tell apart, so a model that learned must do it.
+    report = evaluate(tmp_path / "data", str(repo / "models" / tp.MODEL_NAME), bootstrap=0)
+    assert report["groups"]["all"]["scores"]["model"]["same_hour_auroc"] > 0.9

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-Generated training patients. Every value is a random number; no patient data is used.
+Generated patients to check an exported model with. Every value is a random number;
+no patient data is used.
 
-Each patient is one 10-minute window of samples 10 seconds apart, the same window
-the service scores, so training sees what the device sees.
+Each patient is one window of up to 10 minutes of samples 10 seconds apart, as the
+service sees a patient who has just been connected.
 
 Real patients overlap: many septic patients look almost normal, and many patients
 without sepsis are fast-breathing, hypotensive or feverish for other reasons. The
@@ -119,9 +120,3 @@ def generate_windows(patients: int, seed: int) -> Tuple[List[VitalBuffer], np.nd
             window.add_vital(vital)
         windows.append(window)
     return windows, labels
-
-
-def training_set(patients: int, seed: int) -> Tuple[np.ndarray, np.ndarray]:
-    """Return the model inputs and labels, computed by the service's own ``VitalBuffer``."""
-    windows, labels = generate_windows(patients, seed)
-    return np.concatenate([w.get_all_features() for w in windows]), labels

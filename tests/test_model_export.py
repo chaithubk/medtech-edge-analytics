@@ -22,7 +22,7 @@ EVAL_SAMPLES = 500
 
 @pytest.fixture(scope="module")
 def trained(tmp_path_factory):
-    """Small model trained on seeded synthetic data, exported once per module."""
+    """Small model trained on seeded random numbers, exported once per module."""
     keras.utils.set_random_seed(42)
     rng = np.random.default_rng(0)
     X = rng.normal(0, 1, (2000, RUNTIME_FEATURE_COUNT)).astype(np.float32)

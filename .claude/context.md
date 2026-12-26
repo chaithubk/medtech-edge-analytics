@@ -61,7 +61,7 @@
 - `src/inference/sepsis_scorer.py` - Feature engineering + scoring
 - `src/mqtt/mqtt_client.py` - MQTT integration
 - `tests/test_*.py` - Unit tests
-- `models/imx8-compatible-sepsis.tflite` - CI-managed model artifact
+- `models/sepsis_model.tflite` - CI-managed model artifact
 
 ## Assumptions
 

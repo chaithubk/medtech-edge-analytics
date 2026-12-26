@@ -42,9 +42,6 @@ what it is called.
 
 ## To do in the next revision
 
-- Use one model file name with no board in it. `imx8-compatible-sepsis.tflite`,
-  `sepsis_model.tflite` and `sepsis_model_qemu.tflite` are identical copies. Keep
-  `sepsis_model.tflite` and update everything that loads the others: this repo, the device image
-  and the contract example.
-- Remove board names from the comments in `src/train_and_convert.py`.
+- Load `sepsis_model.tflite` in the device image and the contract example, which still use the
+  old names. This repo ships only that file.
 - Measure score time and memory on real hardware, and compare its scores with QEMU.

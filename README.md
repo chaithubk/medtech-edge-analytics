@@ -43,7 +43,7 @@ export MEDTECH_VITALS_SCHEMA=contracts/vitals/vitals.schema.json
 |---|---|---|
 | `MQTT_BROKER` | `localhost` | Broker host |
 | `MQTT_PORT` | `1883` | Broker port |
-| `MODEL_PATH` | `models/imx8-compatible-sepsis.tflite` | Model file |
+| `MODEL_PATH` | `models/sepsis_model.tflite` | Model file |
 | `MEDTECH_VITALS_SCHEMA` | `/usr/share/medtech/contracts/vitals/vitals.schema.json` | Vitals schema |
 
 All settings are in [docs/configuration.md](docs/configuration.md).
