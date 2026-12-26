@@ -3,14 +3,9 @@
 This directory contains the deployable LiteRT model (`.tflite`) used by the edge
 inference service and Yocto images.
 
-## Canonical Artifact
+## Model file
 
-- `imx8-compatible-sepsis.tflite`
-
-`train_and_convert.py` also writes byte-identical copies to the paths consumers
-load today: `sepsis_model.tflite` (docker-compose, device-os recipe) and
-`sepsis_model_qemu.tflite` (device-os QEMU env). Collapse these to one path once
-the consumers are updated.
+`sepsis_model.tflite` is the only model file. The name carries no version and no board: the version and checksum are in `history.json`.
 
 ## Lifecycle
 
@@ -38,3 +33,7 @@ See `docs/YOCTO_INTEGRATION.md` for recipe example and pinning guidance.
 This artifact is for engineering validation and edge analytics workflows. It is
 not a certified medical device and must not be used as standalone clinical
 decision authority.
+
+## Training data
+
+The current model, v5, was trained on generated patients. The training workflow now trains on the public PhysioNet sepsis data, so any later model contains information from [Early Prediction of Sepsis from Clinical Data: The PhysioNet/Computing in Cardiology Challenge 2019](https://physionet.org/content/challenge-2019/1.0.0/), which is made available here under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). The training code is `src/train_and_convert.py`. Terms and full credit: [docs/real-patient-evaluation.md](../docs/real-patient-evaluation.md#data-terms-and-credit).

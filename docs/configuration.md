@@ -12,7 +12,7 @@ Environment variables are defined in `src/utils/config.py`.
 | `MQTT_PORT` | `1883` | MQTT broker port |
 | `MQTT_TOPIC_VITALS` | `medtech/vitals/latest` | Input telemetry topic |
 | `MQTT_TOPIC_PREDICTIONS` | `medtech/predictions/sepsis` | Output prediction topic |
-| `MODEL_PATH` | `models/imx8-compatible-sepsis.tflite` | Active LiteRT model (`.tflite`) |
+| `MODEL_PATH` | `models/sepsis_model.tflite` | Active LiteRT model (`.tflite`) |
 | `BUFFER_SIZE` | `360` | Number of buffered vital samples |
 | `MAX_VITAL_GAP_S` | `60` | Longest time between two samples of one scoring window. A longer gap starts a new window. Must exceed the publisher interval |
 | `VITAL_INTERVAL_S` | `10` | Synthetic scenario publish interval |

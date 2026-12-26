@@ -59,7 +59,7 @@ runs:
           --network smoke-net \
           -e MQTT_BROKER=smoke-broker \
           -e MQTT_PORT=1883 \
-          -e MODEL_PATH=models/imx8-compatible-sepsis.tflite \
+          -e MODEL_PATH=models/sepsis_model.tflite \
           -e LOGLEVEL=INFO \
           ${{ inputs.image }}
 

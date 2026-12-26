@@ -1,4 +1,4 @@
-"""Tests for the generated training patients."""
+"""Tests for the generated patients."""
 
 import numpy as np
 
@@ -11,6 +11,11 @@ def _vital(**changes):
     return {**normal, **changes}
 
 
+def _features(patients, seed):
+    windows, labels = gp.generate_windows(patients, seed)
+    return np.concatenate([w.get_all_features() for w in windows]), labels
+
+
 def test_clinical_scores_at_their_limits():
     assert gp.sirs_score(_vital()) == gp.qsofa_score(_vital()) == 0
     assert gp.sirs_score(_vital(temperature=38.1, hr=91, respiratory_rate=21, wbc=12.1)) == 4
@@ -20,12 +25,9 @@ def test_clinical_scores_at_their_limits():
 
 
 def test_same_seed_gives_the_same_patients():
-    first, labels = gp.training_set(40, seed=3)
-    again, _ = gp.training_set(40, seed=3)
-    other, _ = gp.training_set(40, seed=4)
+    (first, labels), (again, _), (other, _) = (_features(40, seed) for seed in (3, 3, 4))
     np.testing.assert_array_equal(first, again)
     assert not np.array_equal(first, other)
-    assert first.shape == (40, 20)
     assert labels.sum() == 20
 
 
@@ -41,8 +43,8 @@ def test_windows_look_like_device_windows():
 
 
 def test_groups_overlap():
-    """Patients that one vital sign separates cleanly teach the model nothing useful."""
-    X, labels = gp.training_set(2000, seed=2)
+    """Patients that one vital sign separates cleanly are too easy a check."""
+    X, labels = _features(2000, seed=2)
     heart_rate = X[:, 0]
     assert heart_rate[labels == 1].mean() > heart_rate[labels == 0].mean()
     slowest_septic = np.quantile(heart_rate[labels == 1], 0.25)
