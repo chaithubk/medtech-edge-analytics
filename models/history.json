@@ -71,5 +71,30 @@
       "hours_alerting_high": 0.105,
       "ppv_high": 0.04
     }
+  },
+  {
+    "version": 6,
+    "date": "2026-12-26",
+    "change": "Trained on the public PhysioNet sepsis data instead of generated patients. Same 20 inputs as v5.",
+    "trained_on": "PhysioNet sepsis training set, seed 42",
+    "sha256": "6b694432dbe9df84d2fdc79d7662b1ac727f649f93cffb632366185692699426",
+    "generated": {
+      "patients": 5000,
+      "auroc": 0.757,
+      "baseline_auroc": 0.755,
+      "same_hour_auroc": 0.757,
+      "baseline_same_hour_auroc": 0.755,
+      "hours_alerting_high": 0.226,
+      "ppv_high": 0.836
+    },
+    "real": {
+      "patients": 20000,
+      "auroc": 0.695,
+      "baseline_auroc": 0.653,
+      "same_hour_auroc": 0.665,
+      "baseline_same_hour_auroc": 0.642,
+      "hours_alerting_high": 0.094,
+      "ppv_high": 0.045
+    }
   }
 ]
