@@ -21,7 +21,6 @@ These tests target the *runtime* behaviour of ``parse_vital`` and
 """
 
 import json
-import pathlib
 from unittest.mock import patch
 
 import jsonschema
@@ -30,15 +29,13 @@ import pytest
 from src.mqtt import mqtt_payload
 from src.utils.contract_pin import PINNED_CONTRACT_VERSION as PIN
 from src.utils.schema_loader import _ENV_VAR, resolve_schema_path
+from tests.conftest import VITALS_SCHEMA
 
 MAJOR = int(PIN.split(".")[0])
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-_REPO_ROOT = pathlib.Path(__file__).parent.parent
-_CANONICAL_SCHEMA = _REPO_ROOT / "contracts" / "vitals" / "vitals.schema.json"
 
 _BASE_PAYLOAD = {
     "version": PIN,
@@ -200,7 +197,7 @@ class TestEnumAndTypeChanges:
 
     def test_invalid_scenario_enum_rejected(self):
         """Payload with invalid scenario value must fail schema validation."""
-        schema = json.loads(_CANONICAL_SCHEMA.read_text())
+        schema = json.loads(VITALS_SCHEMA.read_text())
         payload = dict(_BASE_PAYLOAD)
         payload["scenario"] = "cardiac"  # not in enum
         with pytest.raises(jsonschema.ValidationError):
@@ -208,7 +205,7 @@ class TestEnumAndTypeChanges:
 
     def test_invalid_scenario_stage_enum_rejected(self):
         """Payload with invalid scenario_stage value must fail schema validation."""
-        schema = json.loads(_CANONICAL_SCHEMA.read_text())
+        schema = json.loads(VITALS_SCHEMA.read_text())
         payload = dict(_BASE_PAYLOAD)
         payload["scenario_stage"] = "stabilising"  # not in enum
         with pytest.raises(jsonschema.ValidationError):
@@ -221,7 +218,7 @@ class TestEnumAndTypeChanges:
 
     def test_integer_quality_type_rejected_by_schema(self):
         """Integer 'quality' (must be string) fails schema validation."""
-        schema = json.loads(_CANONICAL_SCHEMA.read_text())
+        schema = json.loads(VITALS_SCHEMA.read_text())
         payload = dict(_BASE_PAYLOAD)
         payload["quality"] = 3  # must be str
         with pytest.raises(jsonschema.ValidationError):

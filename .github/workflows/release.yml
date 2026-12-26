@@ -192,7 +192,7 @@ jobs:
             fi
           }
 
-          contract_version="$(python3 -c "import json;print(json.load(open('contracts/vitals/contract-pin.json'))['tag'].lstrip('v'))")"
+          contract_version="$(python3 -c "import json;print(json.load(open('contracts/contract-pin.json'))['tag'].lstrip('v'))")"
           printf -- "## What's Changed in %s (%s)\n\n" "$new_version" "$(date -u +%F)" > "$changelog_file"
           printf -- 'Contract: %s\n\n' "$contract_version" >> "$changelog_file"
           append_section "🚀 New Features" "$feat_file"
@@ -266,7 +266,7 @@ jobs:
       - name: Read pinned contract version
         id: contract
         run: |
-          echo "version=$(python3 -c "import json;print(json.load(open('contracts/vitals/contract-pin.json'))['tag'].lstrip('v'))")" >> "$GITHUB_OUTPUT"
+          echo "version=$(python3 -c "import json;print(json.load(open('contracts/contract-pin.json'))['tag'].lstrip('v'))")" >> "$GITHUB_OUTPUT"
 
       - name: Build and push image
         uses: docker/build-push-action@v5
@@ -285,10 +285,10 @@ jobs:
             org.medtech.contract.version=${{ steps.contract.outputs.version }}
 
   # ─────────────────────────────────────────────────────────────────────────────
-  # Smoke-test the published GHCR image end-to-end.
+  # Verify the published GHCR image end-to-end.
   # ─────────────────────────────────────────────────────────────────────────────
-  smoke-test-image:
-    name: Smoke Test published image
+  release-verification:
+    name: Release verification
     runs-on: ubuntu-latest
     needs: [publish-image, release]
     if: ${{ !inputs.prerelease }}   # skip for pre-releases (image was not pushed)

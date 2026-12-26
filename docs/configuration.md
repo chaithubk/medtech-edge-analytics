@@ -22,7 +22,7 @@ Environment variables are defined in `src/utils/config.py`.
 | `ALARM_RULES_PATH` | empty | Alarm rules file. Empty uses `src/alarms/rules.json` |
 | `VITALS_STALE_AFTER_S` | `25` | Vitals older than this are stale. Must exceed twice the publisher interval |
 | `LOGLEVEL` | `INFO` | Logging level |
-| `MEDTECH_VITALS_SCHEMA` | `/usr/share/medtech/contracts/vitals/vitals.schema.json` | Path to the canonical vitals JSON schema on the device rootfs. Set to copied schema (`contracts/vitals/vitals.schema.json`) for local development and CI. |
+| `MEDTECH_VITALS_SCHEMA` | `/usr/share/medtech/contracts/vitals/vitals.schema.json` | Path to the canonical vitals JSON schema on the device rootfs. For local runs see below. |
 
 ### Runtime contract schema resolution
 
@@ -37,10 +37,11 @@ with a non-zero code) and the systemd unit reports a failure.  This is
 intentional — the system is not backward-compatible and running without a
 contract file is not a defined state.
 
-For local development and CI, point the env var at the copied schema:
+For local development, download the schemas at the pinned contract commit:
 
 ```bash
-export MEDTECH_VITALS_SCHEMA=contracts/vitals/vitals.schema.json
+export MEDTECH_CONTRACTS_DIR="$(python scripts/contract_schemas.py)"
+export MEDTECH_VITALS_SCHEMA="$MEDTECH_CONTRACTS_DIR/vitals/vitals.schema.json"
 python -m src --scenario healthy
 ```
 

@@ -1,11 +1,8 @@
 """Contract schema validation tests.
 
-Validates fixture payloads against the vendored canonical JSON Schema at
-``contracts/vitals/vitals.schema.json``.  Any mismatch between fixtures and
+Validates fixture payloads against the vitals schema at the pinned contract
+commit.  Any mismatch between fixtures and
 the pinned contract is a CI failure — this test acts as the drift guard.
-
-Also verifies that the contract metadata files (version pin, manifest) are
-present and structurally correct.
 """
 
 import json
@@ -13,21 +10,19 @@ import pathlib
 
 import jsonschema
 import pytest
-import yaml
+
+from tests.conftest import VITALS_SCHEMA
 
 # Paths are resolved relative to the repository root so this test works
 # regardless of the working directory.
 _REPO_ROOT = pathlib.Path(__file__).parent.parent
-_SCHEMA_PATH = _REPO_ROOT / "contracts" / "vitals" / "vitals.schema.json"
-_MANIFEST_PATH = _REPO_ROOT / "contracts" / "vitals" / "vitals.schema-manifest.yml"
-_PIN_PATH = _REPO_ROOT / "contracts" / "vitals" / "contract-pin.json"
 _FIXTURES_PATH = _REPO_ROOT / "tests" / "fixtures" / "sample_vitals.json"
 
 
 @pytest.fixture(scope="module")
 def vitals_schema() -> dict:
-    """Load the vendored v2.0 vitals contract schema."""
-    return json.loads(_SCHEMA_PATH.read_text())
+    """Load the pinned vitals contract schema."""
+    return json.loads(VITALS_SCHEMA.read_text())
 
 
 @pytest.fixture(scope="module")
@@ -38,61 +33,6 @@ def sample_vitals_fixture() -> list:
 
 class TestContractSchemaV2:
     """Validate that fixtures and inline payloads conform to the v2 contract."""
-
-    def test_schema_file_exists(self) -> None:
-        """The vendored schema file must be present."""
-        assert _SCHEMA_PATH.exists(), f"Schema file not found: {_SCHEMA_PATH}"
-
-    def test_contract_version_file_exists(self) -> None:
-        """The legacy contract version pin file must exist and match metadata tag."""
-        version_file = _REPO_ROOT / "contracts" / "VITALS_CONTRACT_VERSION.txt"
-        assert version_file.exists(), f"Contract version file not found: {version_file}"
-        assert _PIN_PATH.exists(), f"Contract pin metadata file not found: {_PIN_PATH}"
-        pin = json.loads(_PIN_PATH.read_text(encoding="utf-8"))
-        assert version_file.read_text().strip() == pin["tag"]
-
-    def test_contract_pin_metadata_has_required_fields(self) -> None:
-        """Structured contract pin metadata must include orchestration fields."""
-        pin = json.loads(_PIN_PATH.read_text(encoding="utf-8"))
-        required = {
-            "contract_repo",
-            "tag",
-            "commit_sha",
-            "schema_path",
-            "local_schema",
-            "compatibility",
-        }
-        assert required.issubset(pin.keys())
-        assert pin["local_schema"] == "contracts/vitals/vitals.schema.json"
-
-    def test_manifest_file_exists(self) -> None:
-        """The contract manifest YAML must be present alongside the canonical schema."""
-        assert _MANIFEST_PATH.exists(), f"Contract manifest not found: {_MANIFEST_PATH}"
-
-    def test_manifest_has_required_fields(self) -> None:
-        """The manifest must contain all required governance metadata fields."""
-        manifest = yaml.safe_load(_MANIFEST_PATH.read_text())
-        # Upstream manifest currently uses current_version/release_date naming.
-        required_fields = [
-            "current_version",
-            "pinned_tag",
-            "pinned_commit",
-            "schema_file",
-            "release_date",
-            "compatibility_class",
-        ]
-        for field in required_fields:
-            assert field in manifest, f"Manifest missing required field: '{field}'"
-
-    def test_manifest_pinned_tag_matches_version_file(self) -> None:
-        """Manifest pinned_tag must match VITALS_CONTRACT_VERSION.txt."""
-        version_file = _REPO_ROOT / "contracts" / "VITALS_CONTRACT_VERSION.txt"
-        pinned_tag = version_file.read_text().strip()
-        manifest = yaml.safe_load(_MANIFEST_PATH.read_text())
-        assert manifest["pinned_tag"] == pinned_tag, (
-            f"Manifest pinned_tag '{manifest['pinned_tag']}' "
-            f"does not match VITALS_CONTRACT_VERSION.txt '{pinned_tag}'"
-        )
 
     def test_fixture_payloads_valid(self, vitals_schema: dict, sample_vitals_fixture: list) -> None:
         """Every payload in sample_vitals.json must validate against the schema."""

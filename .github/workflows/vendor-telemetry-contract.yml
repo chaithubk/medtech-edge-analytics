@@ -1,4 +1,4 @@
-name: Vendor Telemetry Contract
+name: Update Telemetry Contract
 
 on:
   repository_dispatch:
@@ -7,14 +7,14 @@ on:
     inputs:
       tag:
         description: >
-          Contract repo tag to vendor (e.g. v2.1.0).
+          Contract repo tag to pin (e.g. v2.1.0).
           Leave blank to use the latest published tag automatically.
         required: false
         default: ''
   workflow_call:
     inputs:
       tag:
-        description: Contract repo tag to vendor.
+        description: Contract repo tag to pin.
         required: false
         type: string
 
@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   vendor:
-    name: Vendor contract schema and open PR
+    name: Open contract update PR
     runs-on: ubuntu-latest
 
     steps:
@@ -58,59 +58,18 @@ jobs:
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "commit=${COMMIT}" >> "$GITHUB_OUTPUT"
-          echo "Vendoring contract at tag: ${TAG} (commit: ${COMMIT})"
+          echo "Pinning contract at tag: ${TAG} (commit: ${COMMIT})"
 
-      - name: Download canonical schema and manifest at target tag
+      - name: Download the manifest of the target release
         run: |
-          TAG="${{ steps.tag.outputs.tag }}"
-          BASE_URL="https://raw.githubusercontent.com/chaithubk/medtech-telemetry-contract/${TAG}"
-          mkdir -p contracts/vitals
-
-          # Canonical schema path (stable across all contract revisions)
-          echo "Fetching canonical schema: ${BASE_URL}/schemas/vitals/vitals.schema.json"
-          curl -fsSL "${BASE_URL}/schemas/vitals/vitals.schema.json" \
-               -o contracts/vitals/vitals.schema.json
-
-          # Contract manifest (governance metadata — breaking changes, compat class)
-          echo "Fetching contract manifest: ${BASE_URL}/schemas/vitals/vitals.schema-manifest.yml"
-          curl -fsSL "${BASE_URL}/schemas/vitals/vitals.schema-manifest.yml" \
-               -o contracts/vitals/vitals.schema-manifest.yml || \
-            echo "::warning::Manifest not found upstream — keeping current vendored copy."
-
-          # Prediction schemas ship in the same release; vendor them at the same tag so
-          # vitals and predictions can never be pinned to different contract versions.
-          mkdir -p contracts/predictions
-          for name in predictions prediction-status; do
-            echo "Fetching ${BASE_URL}/schemas/predictions/${name}.schema.json"
-            curl -fsSL "${BASE_URL}/schemas/predictions/${name}.schema.json" \
-                 -o "contracts/predictions/${name}.schema.json"
-          done
-
-          mkdir -p contracts/alarms
-          for name in alarm-state alarm-event alarm-ack; do
-            echo "Fetching ${BASE_URL}/schemas/alarms/${name}.schema.json"
-            curl -fsSL "${BASE_URL}/schemas/alarms/${name}.schema.json" \
-                 -o "contracts/alarms/${name}.schema.json"
-          done
-
-          echo "${TAG}" > contracts/VITALS_CONTRACT_VERSION.txt
-          echo "Schema and manifest downloaded; version pin updated to ${TAG}."
-
-      - name: Stamp commit SHA into manifest
-        run: |
-          COMMIT="${{ steps.tag.outputs.commit }}"
-          TAG="${{ steps.tag.outputs.tag }}"
-          if [ -f contracts/vitals/vitals.schema-manifest.yml ] && [ -n "${COMMIT}" ]; then
-            python3 scripts/contract_ci/stamp_manifest_pin.py --tag "${TAG}" --commit "${COMMIT}"
-          fi
+          curl -fsSL --retry 4 -o "$RUNNER_TEMP/manifest.yml" \
+            "https://raw.githubusercontent.com/chaithubk/medtech-telemetry-contract/${{ steps.tag.outputs.commit }}/schemas/vitals/vitals.schema-manifest.yml" \
+            || echo "::warning::Manifest not found upstream; compatibility class is unknown."
 
       - name: Read compatibility class from manifest
         id: compat
         run: |
-          COMPAT_CLASS="UNKNOWN"
-          if [ -f contracts/vitals/vitals.schema-manifest.yml ]; then
-            COMPAT_CLASS=$(python3 scripts/contract_ci/read_manifest_compat.py)
-          fi
+          COMPAT_CLASS=$(python3 scripts/contract_ci/read_manifest_compat.py --manifest "$RUNNER_TEMP/manifest.yml")
           echo "compat_class=${COMPAT_CLASS}" >> "$GITHUB_OUTPUT"
           echo "Compatibility class: ${COMPAT_CLASS}"
 
@@ -118,7 +77,8 @@ jobs:
         run: |
           python3 scripts/contract_ci/write_contract_pin.py \
             --tag "${{ steps.tag.outputs.tag }}" \
-            --commit "${{ steps.tag.outputs.commit }}"
+            --commit "${{ steps.tag.outputs.commit }}" \
+            --manifest "$RUNNER_TEMP/manifest.yml"
 
       - name: Vendor shared version helper (no-op until the tag ships helpers/)
         env:
@@ -142,6 +102,7 @@ jobs:
         run: |
           TAG="${{ steps.tag.outputs.tag }}"
           COMMIT="${{ steps.tag.outputs.commit }}"
+          OLD_COMMIT=$(git show HEAD:contracts/contract-pin.json | jq -r .commit_sha)
           COMPAT="${{ steps.compat.outputs.compat_class }}"
           BRANCH="chore/vendor-telemetry-contract-${TAG}"
 
@@ -149,16 +110,11 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -B "${BRANCH}"
           git add contracts/ src/utils/contract_compat.py tests/vectors/version-compat.json
-          git commit -m "chore: vendor telemetry contract ${TAG}
+          git commit -m "chore: update telemetry contract to ${TAG}
 
-          - Updated contracts/vitals/vitals.schema.json from canonical path
-          - Updated contracts/vitals/vitals.schema-manifest.yml
-          - Updated contracts/predictions/*.schema.json from the same tag
-          - Updated contracts/alarms/*.schema.json from the same tag
-          - Updated contracts/vitals/contract-pin.json
+          - Updated contracts/contract-pin.json
           - Pinned to tag ${TAG} (commit ${COMMIT})
-          - Compatibility class: ${COMPAT}
-          - Updated contracts/VITALS_CONTRACT_VERSION.txt to ${TAG}"
+          - Compatibility class: ${COMPAT}"
           # Refresh the lease so a branch left by an earlier failed run is replaced.
           git fetch origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}" 2>/dev/null || true
           git push --force-with-lease origin "${BRANCH}"
@@ -188,7 +144,7 @@ jobs:
 
           PR_BODY="## Automated contract update
 
-          Vendored schema from [\`chaithubk/medtech-telemetry-contract@${TAG}\`](https://github.com/chaithubk/medtech-telemetry-contract/releases/tag/${TAG}).
+          Pins [\`chaithubk/medtech-telemetry-contract@${TAG}\`](https://github.com/chaithubk/medtech-telemetry-contract/releases/tag/${TAG}).
 
           | Field | Value |
           |---|---|
@@ -200,11 +156,8 @@ jobs:
           ${MERGE_POLICY}
 
           ### Review checklist
-          - [ ] Review schema diff in \`contracts/vitals/vitals.schema.json\`
-          - [ ] Review manifest diff in \`contracts/vitals/vitals.schema-manifest.yml\`
-          - [ ] Review prediction schema diffs in \`contracts/predictions/\`
-          - [ ] Review alarm schema diffs in \`contracts/alarms/\`
-          - [ ] Review metadata diff in \`contracts/vitals/contract-pin.json\`
+          - [ ] Review the schema changes: https://github.com/chaithubk/medtech-telemetry-contract/compare/${OLD_COMMIT}...${COMMIT}
+          - [ ] Review metadata diff in \`contracts/contract-pin.json\`
           - [ ] Verify CI passes (schema validation and contract evolution tests must pass)
           - [ ] If MINOR/BREAKING: update parser, fixtures, or add adapter layer as needed
           - [ ] If BREAKING: attach completed migration checklist before merging"
@@ -212,12 +165,12 @@ jobs:
           if [ -n "${PR_NUMBER}" ] && [ "${PR_NUMBER}" != "null" ]; then
             echo "PR #${PR_NUMBER} already exists for ${BRANCH}; updating title/body."
             gh pr edit "${PR_NUMBER}" \
-              --title "chore: vendor telemetry contract ${TAG} [${COMPAT}]" \
+              --title "chore: update telemetry contract to ${TAG} [${COMPAT}]" \
               --body "${PR_BODY}"
             gh pr edit "${PR_NUMBER}" --add-label "contract-update" --add-label "compat:${COMPAT_LABEL}" || true
           else
             gh pr create \
-              --title "chore: vendor telemetry contract ${TAG} [${COMPAT}]" \
+              --title "chore: update telemetry contract to ${TAG} [${COMPAT}]" \
               --body "${PR_BODY}" \
               --base main \
               --head "${BRANCH}"

@@ -23,8 +23,8 @@ def read_compatibility_class(manifest_path: pathlib.Path) -> str:
 parser = argparse.ArgumentParser()
 parser.add_argument("--tag", required=True)
 parser.add_argument("--commit", required=True)
-parser.add_argument("--manifest", default="contracts/vitals/vitals.schema-manifest.yml")
-parser.add_argument("--output", default="contracts/vitals/contract-pin.json")
+parser.add_argument("--manifest", required=True, help="manifest of the target release")
+parser.add_argument("--output", default="contracts/contract-pin.json")
 args = parser.parse_args()
 
 manifest_path = pathlib.Path(args.manifest)
@@ -34,9 +34,15 @@ metadata = {
     "contract_repo": "chaithubk/medtech-telemetry-contract",
     "tag": args.tag,
     "commit_sha": args.commit,
-    "schema_path": "schemas/vitals/vitals.schema.json",
-    "resolved_schema_path": "schemas/vitals/vitals.schema.json",
-    "local_schema": "contracts/vitals/vitals.schema.json",
+    # One pin for everything this service writes or reads.
+    "schemas": {
+        "medtech/vitals/latest": "schemas/vitals/vitals.schema.json",
+        "medtech/predictions/sepsis": "schemas/predictions/predictions.schema.json",
+        "medtech/predictions/status": "schemas/predictions/prediction-status.schema.json",
+        "medtech/alarms/state": "schemas/alarms/alarm-state.schema.json",
+        "medtech/alarms/events": "schemas/alarms/alarm-event.schema.json",
+        "medtech/alarms/ack": "schemas/alarms/alarm-ack.schema.json",
+    },
     "synced_at_utc": dt.datetime.now(dt.UTC)
     .replace(microsecond=0)
     .isoformat()
@@ -47,30 +53,6 @@ metadata = {
         "source": "manifest",
     },
     "application_code_changes_required": compat_class in {"breaking", "unknown"},
-    # Predictions are vendored from the same tag: one contract version per repo.
-    "predictions": {
-        "schemas": {
-            "medtech/predictions/sepsis": "schemas/predictions/predictions.schema.json",
-            "medtech/predictions/status": "schemas/predictions/prediction-status.schema.json",
-        },
-        "local_schemas": {
-            "medtech/predictions/sepsis": "contracts/predictions/predictions.schema.json",
-            "medtech/predictions/status": "contracts/predictions/prediction-status.schema.json",
-        },
-    },
-    # Alarms too. Edge writes state and events, and reads ack.
-    "alarms": {
-        "schemas": {
-            "medtech/alarms/state": "schemas/alarms/alarm-state.schema.json",
-            "medtech/alarms/events": "schemas/alarms/alarm-event.schema.json",
-            "medtech/alarms/ack": "schemas/alarms/alarm-ack.schema.json",
-        },
-        "local_schemas": {
-            "medtech/alarms/state": "contracts/alarms/alarm-state.schema.json",
-            "medtech/alarms/events": "contracts/alarms/alarm-event.schema.json",
-            "medtech/alarms/ack": "contracts/alarms/alarm-ack.schema.json",
-        },
-    },
 }
 
 output_path = pathlib.Path(args.output)

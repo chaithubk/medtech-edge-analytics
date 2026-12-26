@@ -73,3 +73,6 @@ logs/
 # OS
 .DS_Store
 Thumbs.db
+
+# Schemas downloaded from medtech-telemetry-contract
+.contract-schemas/

@@ -1,4 +1,4 @@
-"""Outbound payloads must satisfy the vendored prediction contract (v2.2.0)."""
+"""Outbound payloads must satisfy the pinned prediction contract."""
 
 import json
 import pathlib
@@ -6,8 +6,10 @@ import pathlib
 import pytest
 
 from src.mqtt import prediction_contract as pc
+from tests.conftest import SCHEMA_DIR
 
-_CONTRACT_DIR = pathlib.Path(__file__).resolve().parents[1] / "contracts" / "predictions"
+_PIN = pathlib.Path(__file__).resolve().parents[1] / "contracts" / "contract-pin.json"
+_CONTRACT_DIR = SCHEMA_DIR / "predictions"
 
 _RESULT = {
     "risk_score": 78.42,
@@ -26,15 +28,8 @@ def _loaded():
 
 
 def test_pin_matches_module_version():
-    pin = json.loads((_CONTRACT_DIR.parent / "vitals" / "contract-pin.json").read_text())
+    pin = json.loads(_PIN.read_text())
     assert pin["tag"] == f"v{pc.PREDICTION_CONTRACT_VERSION}"
-
-
-def test_single_pin_covers_predictions():
-    assert not (_CONTRACT_DIR / "contract-pin.json").exists()
-    pin = json.loads((_CONTRACT_DIR.parent / "vitals" / "contract-pin.json").read_text())
-    for local in pin["predictions"]["local_schemas"].values():
-        assert (_CONTRACT_DIR.parent.parent / local).is_file()
 
 
 def test_build_prediction_carries_version_and_traceability():

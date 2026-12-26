@@ -7,23 +7,18 @@ Moved from the root README. For the upgrade policy see [contract-pinning.md](con
 The canonical telemetry contract lives in the central contract repository:
 
 > **[chaithubk/medtech-telemetry-contract](https://github.com/chaithubk/medtech-telemetry-contract)**
-> — pinned at tag **[v2.1.1](https://github.com/chaithubk/medtech-telemetry-contract/releases/tag/v2.1.1)**
 
-This repo keeps a copy of the canonical schema and metadata for reproducible builds:
-
-- `contracts/vitals/vitals.schema.json`
-- `contracts/vitals/vitals.schema-manifest.yml`
+This repo keeps no copy of the schemas, only the pin. See
+[contracts/README.md](../contracts/README.md).
 
 Pinned revision metadata:
 
-- Tag: `contracts/vitals/contract-pin.json` (`tag`)
-- Commit SHA: `contracts/vitals/contract-pin.json` (`commit_sha`)
-- Compatibility: `contracts/vitals/contract-pin.json` (`compatibility.classification`)
+- Tag: `contracts/contract-pin.json` (`tag`)
+- Commit SHA: `contracts/contract-pin.json` (`commit_sha`)
+- Compatibility: `contracts/contract-pin.json` (`compatibility.classification`)
 
-The `Contract Drift Check` workflow runs daily and fails with a clear message
-when a newer contract tag is available upstream.  The `Vendor Telemetry
-Contract` workflow (manual trigger) downloads the new schema and opens a PR
-automatically.  See `contracts/README.md` for the full update procedure.
+A contract release starts the `Update Telemetry Contract` workflow, which opens a PR with
+the new pin. A weekly check catches missed releases.
 
 Runtime payload compatibility rules:
 

@@ -60,15 +60,16 @@ This keeps deployment deterministic and aligned with Yocto image contents.
 ## Local development parity
 
 To make your development environment behave like the Yocto image, the
-devcontainer is configured to copy the vendored schema and canonical model into
-the expected rootfs locations on container setup. This mirrors production
+devcontainer downloads the schemas at the pinned contract commit and copies the
+canonical model into the expected rootfs locations on container setup. This mirrors production
 runtime paths and avoids needing to set environment variables in local runs.
 
-If you prefer not to copy files into `/usr/share/medtech/`, you can instead
+If you prefer not to put files into `/usr/share/medtech/`, you can instead
 set the environment variables locally:
 
 ```bash
-export MEDTECH_VITALS_SCHEMA=contracts/vitals/vitals.schema.json
+export MEDTECH_CONTRACTS_DIR="$(python scripts/contract_schemas.py)"
+export MEDTECH_VITALS_SCHEMA="$MEDTECH_CONTRACTS_DIR/vitals/vitals.schema.json"
 export MODEL_PATH=models/sepsis_model.tflite
 ```
 

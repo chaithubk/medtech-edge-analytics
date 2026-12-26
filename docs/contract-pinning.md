@@ -7,15 +7,12 @@ contract revision.
 
 The active contract revision is identified by:
 
-- Tag: `contracts/vitals/contract-pin.json` -> `tag`
-- Commit SHA: `contracts/vitals/contract-pin.json` -> `commit_sha`
-- Canonical schema path in contract repo: `schemas/vitals/vitals.schema.json`
+- Tag: `contracts/contract-pin.json` -> `tag`
+- Commit SHA: `contracts/contract-pin.json` -> `commit_sha`
+- Schema files in the contract repo: `contracts/contract-pin.json` -> `schemas`
 
-Vendored artifacts in this repository:
-
-- `contracts/vitals/contract-pin.json`
-- `contracts/vitals/vitals.schema.json`
-- `contracts/vitals/vitals.schema-manifest.yml`
+This repository keeps no copy of the schemas. See
+[contracts/README.md](../contracts/README.md) for how they reach tests and images.
 
 ## Runtime Behavior
 
@@ -39,7 +36,7 @@ exits with a fatal error.
 
 ## Compatibility Classes
 
-Compatibility class comes from the vendored manifest and governs merge policy:
+Compatibility class comes from the manifest of the contract release and governs merge policy:
 
 - `PATCH`: tests must pass; may auto-merge.
 - `MINOR`: human review required.
@@ -47,8 +44,8 @@ Compatibility class comes from the vendored manifest and governs merge policy:
 
 ## How To Upgrade
 
-1. Run workflow `Vendor Telemetry Contract` and choose target tag.
-2. The workflow vendors canonical schema + manifest and pins commit SHA.
+1. Run workflow `Update Telemetry Contract` and choose target tag.
+2. The workflow pins the tag and its commit SHA.
 3. Review generated PR labels:
    - `contract-update`
    - `compat:patch|minor|breaking`

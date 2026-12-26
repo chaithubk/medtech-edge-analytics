@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read compatibility_class from the vendored manifest without YAML deps."""
+"""Read compatibility_class from the contract manifest without YAML deps."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import pathlib
 import re
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--manifest", default="contracts/vitals/vitals.schema-manifest.yml")
+parser.add_argument("--manifest", required=True)
 args = parser.parse_args()
 
 manifest_path = pathlib.Path(args.manifest)

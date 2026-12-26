@@ -31,7 +31,7 @@ These rules apply to every branch, commit, PR description and review comment in 
 ## Platform invariants
 
 - MQTT single writer per topic: `medtech/vitals/latest` (vitals-publisher), `medtech/predictions/sepsis` (edge-analytics). Flag any topic or schema drift in the PR.
-- Payloads follow `chaithubk/medtech-telemetry-contract`; consumers pin it by tag and commit in `contract-pin.json`. Do not hand-edit vendored schemas.
+- Payloads follow `chaithubk/medtech-telemetry-contract`; consumers pin it by tag and commit in `contract-pin.json`. This repo keeps no schema copies: `scripts/contract_schemas.py` downloads them at the pinned commit for tests and image builds, never at runtime.
 - No hardcoded hosts: read `MQTT_BROKER`, `MQTT_PORT` and other settings from the environment.
 - Everything sent over MQTT is synthetic. No PHI. The model may be trained and evaluated offline on public, de-identified datasets under the terms in `docs/real-patient-evaluation.md`. Only the manually started training workflow may download those records in CI. Never commit, cache or upload them, put them in an image or publish them over MQTT.
 
