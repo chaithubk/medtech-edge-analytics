@@ -18,6 +18,8 @@ Educational project. No version here is validated or meant for clinical use.
 
 The patient columns show AUROC: 0.5 is a coin toss and 1.0 separates septic from non-septic hours perfectly. "Hours at HIGH" is the share of all hours in which the model would raise its HIGH risk band.
 
+The baseline comparison above does not adjust for time in intensive care. At the same hour of stay, v5 and SIRS + qSOFA are [level](real-patient-evaluation.md#time-in-intensive-care-is-a-shortcut).
+
 **Judge a version by the real-patient column.** The generated column only shows that training worked. The full real-patient results, split by hospital, are in [real-patient-evaluation.md](real-patient-evaluation.md).
 
 ## How a version is made
