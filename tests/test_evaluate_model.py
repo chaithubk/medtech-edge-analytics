@@ -89,7 +89,7 @@ def test_normalized_utility_is_zero_for_silence_and_one_for_best_alerts():
     alert, silent = ev.hourly_utility(labels)
     known = np.ones(22, dtype=bool)
     scores = {"best": np.where(alert > silent, 100.0, 0.0), "never": np.zeros(22)}
-    results = [ev.PatientResult("A", labels, scores, known, 0)]
+    results = [ev.PatientResult("A", labels, scores, known, 0, np.arange(22))]
     assert ev.normalized_utility(results, "best", 70) == pytest.approx(1.0)
     assert ev.normalized_utility(results, "never", 70) == pytest.approx(0.0)
 
@@ -112,7 +112,9 @@ def test_report_has_aggregates_only(data_dir, tmp_path):
 
 
 def test_parallel_run_matches_serial(data_dir):
-    assert ev.evaluate(data_dir, MODEL, workers=2) == ev.evaluate(data_dir, MODEL, workers=1)
+    runs = [ev.evaluate(data_dir, MODEL, workers=n) for n in (1, 2)]
+    # As text, because NaN (one hour group without septic patients) is not equal to itself.
+    assert json.dumps(runs[0]) == json.dumps(runs[1])
 
 
 def test_refuses_placeholder_scores(data_dir):
@@ -133,3 +135,46 @@ def test_generated_patients_use_the_same_metrics():
     everyone = report["groups"]["all"]
     assert (everyone["patients"], everyone["patients_with_sepsis"]) == (200, 100)
     assert 0.5 < everyone["scores"]["model"]["auroc"] < 1.0
+
+
+def test_unmeasured_values_can_be_replaced(tmp_path):
+    path = _write(tmp_path / "s" / "p.psv", ["NaN|" * 8 + "0", _WELL])
+    vitals, _, _, _ = ev.load_patient(path, {f: 50.0 for f, _ in ev.COLUMNS.values()})
+    assert vitals["hr"].tolist() == [50.0, 72.0]
+
+
+def test_same_hour_auroc_gives_no_credit_for_time():
+    hours = np.tile(np.arange(4), 3)
+    labels = np.array([0] * 4 + [0, 0, 1, 1] * 2)
+    ones = np.ones(12)
+    assert ev.auroc_auprc(hours, labels, ones)[0] > 0.8
+    assert ev.SameHourAuroc(hours.astype(float), labels, hours)(ones) == pytest.approx(0.5)
+
+
+def test_same_hour_auroc_counts_pairs_within_an_hour():
+    hours = np.array([0, 0, 0, 1, 1])
+    labels = np.array([1, 0, 0, 1, 0])
+    scores = np.array([5.0, 1.0, 9.0, 2.0, 2.0])  # wins 1 of 2, then ties 1
+    score = ev.SameHourAuroc(scores, labels, hours)
+    assert score(np.ones(5)) == pytest.approx(1.5 / 3)
+    assert score(np.array([1.0, 2, 1, 1, 1])) == pytest.approx(2.5 / 4)
+    assert np.isnan(ev.SameHourAuroc(scores, np.zeros(5), hours)(np.ones(5)))
+
+
+def _result(labels, scores):
+    hours = np.arange(len(labels))
+    known = np.ones(len(labels), dtype=bool)
+    return ev.PatientResult(
+        "A", np.array(labels), {"model": np.array(scores, dtype=float)}, known, 0, hours
+    )
+
+
+def test_early_warning():
+    quiet = _result([0] * 4, [80, 10, 10, 10])
+    warned = _result([0] * 20 + [1] * 10, [10] * 25 + [80] * 5)  # onset at hour 26
+    too_early = _result([0] * 20 + [1] * 10, [80] * 10 + [10] * 20)
+    too_late = _result([0] * 20 + [1] * 10, [10] * 26 + [80] * 4)
+    unknown_onset = _result([1] * 5, [80] * 5)
+    result = ev.early_warning([quiet, warned, too_early, too_late, unknown_onset], "model", 70)
+    assert result["false_alarm_hours_per_day"] == pytest.approx(6.0)
+    assert result["warned_before_onset"] == pytest.approx(1 / 3)
