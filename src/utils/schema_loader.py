@@ -4,8 +4,7 @@ At runtime the vitals JSON schema is loaded from the canonical on-device
 path so that the Yocto image is the single source of truth for the contract.
 
 The canonical schema file is ``vitals.schema.json`` (not a version-named file).
-Its content is pinned by the ``contracts/VITALS_CONTRACT_VERSION.txt`` tag and
-``contracts/vitals/vitals.schema-manifest.yml`` commit SHA.
+Its content is pinned by the tag and commit in ``contracts/vitals/contract-pin.json``.
 
 Resolution order:
 1. ``MEDTECH_VITALS_SCHEMA`` environment variable (if set and non-empty).
@@ -16,17 +15,15 @@ If the resolved file is missing or unreadable the service must **hard-fail**
 report the failure and stop the unit — a system running without a contract
 file is not in a defined state.
 
-For tests and CI the vendored copy at ``contracts/vitals/vitals.schema.json``
-can be injected via the environment variable without changing any code paths:
-
-    MEDTECH_VITALS_SCHEMA=contracts/vitals/vitals.schema.json pytest ...
+This repo keeps no copy. For local runs ``scripts/contract_schemas.py`` downloads the
+schema at the pinned commit; the tests do this themselves.
 """
 
 import os
 import pathlib
 
 # Default canonical location on the Yocto rootfs.
-# The Yocto medtech-telemetry-contract recipe installs the schema to this path.
+# The Yocto medtech-system recipe installs the schema to this path.
 _DEFAULT_SCHEMA_PATH = "/usr/share/medtech/contracts/vitals/vitals.schema.json"
 
 # Environment variable that overrides the default path.

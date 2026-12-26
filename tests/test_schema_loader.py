@@ -8,21 +8,17 @@ Covers:
 - The service's main() hard-fails (sys.exit(1)) when schema is missing.
 """
 
-import pathlib
 import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from src.utils.schema_loader import _DEFAULT_SCHEMA_PATH, _ENV_VAR, resolve_schema_path
+from tests.conftest import VITALS_SCHEMA
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-_VENDORED_SCHEMA = (
-    pathlib.Path(__file__).parent.parent / "contracts" / "vitals" / "vitals.schema.json"
-)
 
 
 # ---------------------------------------------------------------------------
@@ -86,14 +82,13 @@ class TestResolveSchemaPathDefault:
 
         assert result == default_file
 
-    def test_vendored_schema_accessible_via_env_var(self, monkeypatch):
-        """The vendored CI schema is loadable when injected via env var."""
-        assert _VENDORED_SCHEMA.exists(), "Vendored schema must be present for CI"
-        monkeypatch.setenv(_ENV_VAR, str(_VENDORED_SCHEMA))
+    def test_pinned_schema_accessible_via_env_var(self, monkeypatch):
+        """The downloaded schema is loadable when injected via env var."""
+        monkeypatch.setenv(_ENV_VAR, str(VITALS_SCHEMA))
 
         result = resolve_schema_path()
 
-        assert result == _VENDORED_SCHEMA
+        assert result == VITALS_SCHEMA
 
 
 # ---------------------------------------------------------------------------

@@ -1,3 +1,10 @@
+# The schemas come from medtech-telemetry-contract at the commit in contract-pin.json.
+FROM python:3.11-slim-bookworm AS contract
+WORKDIR /contract
+COPY scripts/contract_schemas.py scripts/
+COPY contracts/vitals/contract-pin.json contracts/vitals/
+RUN python scripts/contract_schemas.py /schemas
+
 FROM python:3.11-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1
@@ -23,8 +30,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy source code
 COPY src/ src/
 COPY models/ models/
-COPY contracts/ /usr/share/medtech/contracts/
-
+COPY --from=contract /schemas/ /usr/share/medtech/contracts/
+COPY contracts/vitals/contract-pin.json /usr/share/medtech/contracts/vitals/
 
 # Set environment variables
 ENV PYTHONPATH=/app/src:$PYTHONPATH

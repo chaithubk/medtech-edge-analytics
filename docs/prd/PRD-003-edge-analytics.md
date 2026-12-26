@@ -100,8 +100,8 @@ The only model behavior check in CI is `tests/test_model_runtime_contract.py`. F
 - Sliding vitals buffer (`BUFFER_SIZE`, default 360 samples = 1 hour at a 10 s publish interval); features use the most recent 60 samples
 - TFLite model inference using `MODEL_PATH` (default: `models/sepsis_model.tflite`; deployments override it)
 - Prediction payload publication on `medtech/predictions/sepsis`
-- Runtime schema validation of incoming vitals against vendored contract
-- Contract vendoring from `medtech-telemetry-contract`
+- Runtime schema validation of incoming vitals against the pinned contract
+- Contract pin on `medtech-telemetry-contract`
 - GHCR image publishing with pinned release tags
 
 ### Out of Scope
@@ -117,7 +117,7 @@ The only model behavior check in CI is `tests/test_model_runtime_contract.py`. F
 
 ### FR-001: Vitals Subscription
 
-The service MUST subscribe to `medtech/vitals/latest` via MQTT on startup and validate each received payload against the vendored telemetry contract schema before adding it to the inference window.
+The service MUST subscribe to `medtech/vitals/latest` via MQTT on startup and validate each received payload against the pinned telemetry contract schema before adding it to the inference window.
 
 ### FR-002: Feature Window Management
 
@@ -131,7 +131,7 @@ The service MUST load `MODEL_PATH` at startup, fail fast if the model file is mi
 
 ### FR-004: Prediction Payload Publication
 
-Every successful inference MUST publish a payload on `medtech/predictions/sepsis` that satisfies `contracts/predictions/predictions.schema.json`:
+Every successful inference MUST publish a payload on `medtech/predictions/sepsis` that satisfies `schemas/predictions/predictions.schema.json` of the pinned contract:
 ```json
 {
   "version": "<contract SemVer>",
@@ -160,9 +160,9 @@ Risk level MUST be derived from risk_score according to the prediction contract:
 
 These cut-offs are illustrative demo values, not clinically validated. The contract has no `critical` level.
 
-### FR-006: Contract Vendoring
+### FR-006: Contract Pinning
 
-The service MUST vendor the telemetry contract at build time and validate incoming vitals at runtime. A CI drift-check workflow MUST open a PR when the upstream contract releases a new version.
+The service MUST take the schemas from the contract repository at the pinned commit when images are built, keep no copy, and validate incoming vitals at runtime. A CI drift-check workflow MUST open a PR when the upstream contract releases a new version.
 
 ---
 
@@ -212,7 +212,7 @@ Likelihood ratings are design assumptions. Where a control is **Planned**, the r
 
 | Dependency | Repo | Note |
 |---|---|---|
-| Telemetry Contract | `medtech-telemetry-contract` | Vitals schema vendored at build time |
+| Telemetry Contract | `medtech-telemetry-contract` | Schemas downloaded at the pinned commit at build time |
 | Vitals Publisher | `medtech-vitals-publisher` | MQTT source of vitals; must be `service_healthy` before this service starts |
 | Device OS | `medtech-device-os` | Deploys this service as a systemd unit on the Yocto image |
 | Platform | `medtech-platform` | Pinned image tag in `docker-compose.yml` |

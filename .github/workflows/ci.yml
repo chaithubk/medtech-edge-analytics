@@ -57,6 +57,12 @@ jobs:
       - name: Install dev dependencies
         run: pip install -r requirements-dev.txt
 
+      - name: Cache the contract schemas
+        uses: actions/cache@v4
+        with:
+          path: .contract-schemas
+          key: contract-schemas-${{ hashFiles('contracts/vitals/contract-pin.json') }}
+
       - name: Run unit tests
         run: pytest tests/ -v --cov=src --cov-report=xml --cov-report=term-missing --cov-fail-under=80
         timeout-minutes: 15
@@ -87,6 +93,12 @@ jobs:
 
       - name: Install training dependencies
         run: pip install -r requirements-train.txt pytest pytest-cov
+
+      - name: Cache the contract schemas
+        uses: actions/cache@v4
+        with:
+          path: .contract-schemas
+          key: contract-schemas-${{ hashFiles('contracts/vitals/contract-pin.json') }}
 
       - name: Export golden tests
         run: pytest tests/test_model_export.py tests/test_train_pipeline.py --no-cov

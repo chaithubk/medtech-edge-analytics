@@ -7,7 +7,6 @@
 
 # Runtime deps the trainer imports through src/ (normalization, feature code)
 paho-mqtt>=1.6.1,<2.0.0
-pyyaml>=6.0
 fastjsonschema>=2.18,<3
 
 # Training

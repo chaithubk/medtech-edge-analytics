@@ -1,4 +1,4 @@
-"""Inbound payloads must satisfy the vendored vitals contract, not only its ranges."""
+"""Inbound payloads must satisfy the pinned vitals contract, not only its ranges."""
 
 import json
 

@@ -31,10 +31,11 @@ python -m src --scenario sepsis
 python -m src --mqtt-broker localhost --mqtt-port 1883
 ```
 
-The service needs the vitals JSON schema. For local runs, point it at the copy in this repo:
+The service needs the message schemas. For local runs, download them at the pinned contract commit:
 
 ```bash
-export MEDTECH_VITALS_SCHEMA=contracts/vitals/vitals.schema.json
+export MEDTECH_CONTRACTS_DIR="$(python scripts/contract_schemas.py)"
+export MEDTECH_VITALS_SCHEMA="$MEDTECH_CONTRACTS_DIR/vitals/vitals.schema.json"
 ```
 
 ## Main settings

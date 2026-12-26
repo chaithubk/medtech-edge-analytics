@@ -1,4 +1,4 @@
-"""Validate alarm payloads against the vendored contract schemas."""
+"""Validate alarm payloads against the pinned contract schemas."""
 
 import json
 import pathlib

@@ -1,7 +1,7 @@
 """Contract-fixture vitals publisher for the image smoke test.
 
 Replays the first payload of tests/fixtures/sample_vitals.json (validated against the
-vendored contract by tests/test_contract_schema_v2.py) on medtech/vitals/latest, stamped
+pinned contract by tests/test_contract_schema_v2.py) on medtech/vitals/latest, stamped
 with the contract version from contracts/vitals/contract-pin.json, so the smoke test
 depends only on this repo's pinned contract and never on another service image.
 """

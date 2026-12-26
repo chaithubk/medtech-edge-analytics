@@ -1,18 +1,18 @@
 """Pytest configuration and shared fixtures."""
 
 import os
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 
+from scripts import contract_schemas
 from src.utils.contract_pin import PINNED_CONTRACT_VERSION as PIN
 
-os.environ.setdefault(
-    "MEDTECH_VITALS_SCHEMA",
-    str(Path(__file__).resolve().parents[1] / "contracts" / "vitals" / "vitals.schema.json"),
-)
+SCHEMA_DIR = contract_schemas.cached()
+VITALS_SCHEMA = SCHEMA_DIR / "vitals" / "vitals.schema.json"
+os.environ.setdefault("MEDTECH_CONTRACTS_DIR", str(SCHEMA_DIR))
+os.environ.setdefault("MEDTECH_VITALS_SCHEMA", str(VITALS_SCHEMA))
 
 
 @pytest.fixture

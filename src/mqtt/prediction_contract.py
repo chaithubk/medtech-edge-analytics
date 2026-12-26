@@ -1,14 +1,13 @@
-"""Validate outbound prediction and status payloads against the vendored contract.
+"""Validate outbound prediction and status payloads against the pinned contract.
 
 Edge is the single writer for ``medtech/predictions/sepsis`` and
 ``medtech/predictions/status``. Every payload is validated against the schemas
-vendored at the tag in ``contracts/vitals/contract-pin.json`` (one pin
-for vitals and predictions) before it is published.
+of the contract release in ``contracts/vitals/contract-pin.json`` before it is published.
 
 Schema directory resolution:
 1. ``MEDTECH_PREDICTIONS_SCHEMA_DIR`` environment variable, if set.
-2. ``contracts/predictions`` next to ``src/`` (device install and checkout).
-3. ``/usr/share/medtech/contracts/predictions`` (container image).
+2. ``predictions`` in ``MEDTECH_CONTRACTS_DIR``, if set.
+3. ``/usr/share/medtech/contracts/predictions`` (device and container image).
 """
 
 import json
@@ -18,14 +17,12 @@ from typing import Any, Callable, Dict, Optional
 
 import fastjsonschema
 
-from src.utils.contract_pin import PINNED_CONTRACT_VERSION
+from src.utils.contract_pin import PINNED_CONTRACT_VERSION, _iter_contracts_dirs
 
 # Payload ``version`` follows the single repo-wide contract pin, never a separate constant.
 PREDICTION_CONTRACT_VERSION = PINNED_CONTRACT_VERSION
 
 _ENV_VAR = "MEDTECH_PREDICTIONS_SCHEMA_DIR"
-_REPO_DIR = pathlib.Path(__file__).resolve().parents[2] / "contracts" / "predictions"
-_SYSTEM_DIR = pathlib.Path("/usr/share/medtech/contracts/predictions")
 _PREDICTION_FILE = "predictions.schema.json"
 _STATUS_FILE = "prediction-status.schema.json"
 
@@ -44,13 +41,13 @@ def resolve_schema_dir() -> pathlib.Path:
             treat this as a fatal startup error.
     """
     raw = os.environ.get(_ENV_VAR, "").strip()
-    candidates = [pathlib.Path(raw)] if raw else [_REPO_DIR, _SYSTEM_DIR]
+    candidates = [pathlib.Path(raw)] if raw else [d / "predictions" for d in _iter_contracts_dirs()]
     for directory in candidates:
         if (directory / _PREDICTION_FILE).is_file() and (directory / _STATUS_FILE).is_file():
             return directory
     raise FileNotFoundError(
         f"Prediction contract schemas not found in {', '.join(map(str, candidates))}. "
-        f"Vendor contracts/predictions or set {_ENV_VAR}."
+        f"Run scripts/contract_schemas.py and set MEDTECH_CONTRACTS_DIR, or set {_ENV_VAR}."
     )
 
 

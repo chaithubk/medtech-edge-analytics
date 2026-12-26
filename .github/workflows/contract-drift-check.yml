@@ -32,11 +32,6 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "Pinned contract version: ${VERSION}"
 
-          # Informational context from vendored manifest
-          if [ -f contracts/vitals/vitals.schema-manifest.yml ]; then
-            python3 scripts/contract_ci/print_manifest_context.py
-          fi
-
       - name: Fetch latest tag from contract repo
         id: latest
         env:
@@ -79,7 +74,7 @@ jobs:
           else
             echo "drift=true" >> "$GITHUB_OUTPUT"
             echo "Contract drift detected: ${PINNED} -> ${TARGET}"
-            echo "An automated vendoring PR will be created for tag ${TARGET}."
+            echo "An automated update PR will be created for tag ${TARGET}."
           fi
 
   auto-vendor:
