@@ -69,7 +69,9 @@
       "same_hour_auroc": 0.635,
       "baseline_same_hour_auroc": 0.642,
       "hours_alerting_high": 0.105,
-      "ppv_high": 0.04
+      "ppv_high": 0.04,
+      "false_alarm_hours_per_day": 2.27,
+      "warned_before_onset": 0.527
     }
   },
   {
@@ -94,7 +96,9 @@
       "same_hour_auroc": 0.665,
       "baseline_same_hour_auroc": 0.642,
       "hours_alerting_high": 0.094,
-      "ppv_high": 0.045
+      "ppv_high": 0.045,
+      "false_alarm_hours_per_day": 2.0,
+      "warned_before_onset": 0.542
     }
   }
 ]

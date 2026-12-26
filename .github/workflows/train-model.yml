@@ -85,6 +85,39 @@ jobs:
             artifacts/evaluation.json
           if-no-files-found: error
 
+      - name: Write the pull request description
+        if: steps.train.outputs.version != ''
+        env:
+          VERSION: v${{ steps.train.outputs.version }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir -p artifacts
+          cat > artifacts/pull-request.md <<EOF
+          ## Summary
+          - Replaces \`models/sepsis_model.tflite\` with $VERSION. What changed is the top row of \`docs/model-history.md\`.
+
+          ## Related Issues
+          - None
+
+          ## Before the Change
+          - The service loads the previous row of \`docs/model-history.md\`.
+
+          ## After the Change
+          - The service loads $VERSION.
+
+          $(python src/train_pipeline.py --compare)
+
+          ## Changes Made
+          - \`models/sepsis_model.tflite\`, \`models/history.json\`, \`docs/model-history.md\`
+
+          ## Testing & Verification
+          - \`pytest tests/test_model_runtime_contract.py tests/test_train_pipeline.py --no-cov\`: passed in [this run]($RUN)
+
+          ## Checklist
+          - [ ] Every rule in the table is met
+          EOF
+          cat artifacts/pull-request.md >> "$GITHUB_STEP_SUMMARY"
+
       - name: Open a pull request that replaces the model
         if: steps.train.outputs.version != ''
         uses: peter-evans/create-pull-request@v8.1.1
@@ -96,26 +129,6 @@ jobs:
             docs/model-history.md
           commit-message: "chore(model): update sepsis model to v${{ steps.train.outputs.version }}"
           title: "chore(model): update sepsis model to v${{ steps.train.outputs.version }}"
-          body: |
-            ## Summary
-            - Replaces `models/sepsis_model.tflite` with v${{ steps.train.outputs.version }}. What changed and how it scores is the top row of `docs/model-history.md`.
-
-            ## Related Issues
-            - None
-
-            ## Before the Change
-            - The previous row of `docs/model-history.md`.
-
-            ## After the Change
-            - The service loads v${{ steps.train.outputs.version }}.
-
-            ## Changes Made
-            - `models/sepsis_model.tflite`, `models/history.json`, `docs/model-history.md`
-
-            ## Testing & Verification
-            - `pytest tests/test_model_runtime_contract.py tests/test_train_pipeline.py --no-cov`: passed in run ${{ github.run_id }}
-
-            ## Checklist
-            - [ ] The test set columns are filled in, and the result is better than the current version
+          body-path: artifacts/pull-request.md
           branch: "chore/update-sepsis-model"
           delete-branch: true

@@ -105,7 +105,13 @@ def add_real_report(history: History, report: Dict[str, Any]) -> Dict[str, Any]:
         raise ValueError(f"The report has no {TEST_SITE} group; only the test set is recorded")
     for entry in history:
         if entry["sha256"] == report["model_sha256"]:
-            entry["real"] = summarize_group(report["groups"][TEST_SITE])
+            group = report["groups"][TEST_SITE]
+            high = group["scores"]["model"]["thresholds"]["70"]
+            entry["real"] = {
+                **summarize_group(group),
+                "false_alarm_hours_per_day": round(high["false_alarm_hours_per_day"], 2),
+                "warned_before_onset": round(high["warned_before_onset"], 3),
+            }
             return entry
     raise ValueError(f"No version in the history has checksum {report['model_sha256']}")
 
@@ -145,6 +151,38 @@ def render_table(history: History) -> str:
     return "\n".join(lines)
 
 
+def render_comparison(history: History) -> str:
+    """Return the newest version next to the one before it, with the rule for replacing it."""
+    new, old = history[-1], history[-2]
+    if not new["real"]:
+        return f"v{new['version']} has not been scored on the test set yet. Do not merge."
+    a, b = new["real"], old["real"]
+    if not b or "warned_before_onset" not in b:
+        return f"v{old['version']} has no complete test set result to compare with."
+    met = {True: "Met", False: "**Not met**"}
+    best_before = max(b["same_hour_auroc"], a["baseline_same_hour_auroc"])
+    fewer_alarms = a["false_alarm_hours_per_day"] <= b["false_alarm_hours_per_day"]
+    return "\n".join(
+        [
+            f"| Test set, {a['patients']:,} patients | SIRS + qSOFA | v{old['version']} "
+            f"| v{new['version']} | Rule | Result |",
+            "|---|---|---|---|---|---|",
+            f"| AUROC at the same hour of stay | {a['baseline_same_hour_auroc']:.3f} "
+            f"| {b['same_hour_auroc']:.3f} | {a['same_hour_auroc']:.3f} "
+            f"| Higher than both | {met[a['same_hour_auroc'] > best_before]} |",
+            f"| AUROC overall | {a['baseline_auroc']:.3f} | {b['auroc']:.3f} "
+            f"| {a['auroc']:.3f} | None | |",
+            "| False alarm hours per patient per day | "
+            f"| {b['false_alarm_hours_per_day']:.2f} | {a['false_alarm_hours_per_day']:.2f} "
+            f"| No more than v{old['version']} | {met[fewer_alarms]} |",
+            "| Patients with sepsis warned in the 12 hours before onset | "
+            f"| {b['warned_before_onset']:.1%} | {a['warned_before_onset']:.1%} "
+            f"| No fewer than v{old['version']} "
+            f"| {met[a['warned_before_onset'] >= b['warned_before_onset']]} |",
+        ]
+    )
+
+
 def update_page(page: str, history: History) -> str:
     """Return ``page`` with the generated block replaced."""
     head, rest = page.split(TABLE_START, 1)
@@ -174,9 +212,16 @@ def main(argv: Optional[List[str]] = None, repo: Path = REPO) -> int:
     action.add_argument(
         "--add-real-report", type=Path, help="Attach a report from evaluate_model.py; no training"
     )
+    action.add_argument(
+        "--compare", action="store_true", help="Print the newest version next to the one before it"
+    )
     parser.add_argument("--data-dir", type=Path, help="Folder with the public training set")
     args = parser.parse_args(argv)
     history: History = json.loads((repo / "models/history.json").read_text("utf-8"))
+
+    if args.compare:
+        print(render_comparison(history))
+        return 0
 
     if args.add_real_report:
         entry = add_real_report(history, json.loads(args.add_real_report.read_text("utf-8")))
