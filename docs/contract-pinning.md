@@ -10,6 +10,8 @@ The active contract revision is identified by:
 - Tag: `contracts/contract-pin.json` -> `tag`
 - Commit SHA: `contracts/contract-pin.json` -> `commit_sha`
 - Schema files in the contract repo: `contracts/contract-pin.json` -> `schemas`
+- SHA-256 of each schema file: `contracts/contract-pin.json` -> `sha256`, checked on every download
+  and reuse
 
 This repository keeps no copy of the schemas. See
 [contracts/README.md](../contracts/README.md) for how they reach tests and images.
@@ -45,7 +47,7 @@ Compatibility class comes from the manifest of the contract release and governs 
 ## How To Upgrade
 
 1. Run workflow `Update Telemetry Contract` and choose target tag.
-2. The workflow pins the tag and its commit SHA.
+2. The workflow pins the tag, its commit SHA and the hash of each schema.
 3. Review generated PR labels:
    - `contract-update`
    - `compat:patch|minor|breaking`

@@ -1,6 +1,8 @@
 """Schemas come from the pinned contract commit. Needs no network."""
 
+import hashlib
 import io
+import json
 import tarfile
 import urllib.error
 
@@ -17,6 +19,7 @@ PIN = {
     },
 }
 SCHEMAS = {name: b'{"type": "object"}' for name in PIN["schemas"].values()}
+PIN["sha256"] = {name: hashlib.sha256(content).hexdigest() for name, content in SCHEMAS.items()}
 
 
 def archive(files):
@@ -94,3 +97,38 @@ def test_a_schema_missing_from_the_commit_is_named(github):
     answers.append(archive({"schemas/vitals/vitals.schema.json": b"{}"}))
     with pytest.raises(RuntimeError, match="alarm-event.schema.json is not in owner/contract"):
         contract_schemas.cached(PIN)
+
+
+def test_a_download_with_another_hash_is_refused(github, tmp_path):
+    answers, _ = github
+    answers.append(archive({**SCHEMAS, "schemas/vitals/vitals.schema.json": b"{}"}))
+    with pytest.raises(RuntimeError, match="vitals.schema.json: SHA-256 .* is not the pinned"):
+        contract_schemas.cached(PIN)
+    assert not list(tmp_path.rglob("*.json"))
+
+
+def test_a_changed_local_file_is_replaced(github, tmp_path):
+    answers, urls = github
+    answers += [archive(SCHEMAS)] * 2
+    contract_schemas.cached(PIN)
+    vitals = tmp_path / "abc123" / "vitals" / "vitals.schema.json"
+    vitals.write_bytes(b"{}")
+    contract_schemas.cached(PIN)
+    assert vitals.read_bytes() == SCHEMAS["schemas/vitals/vitals.schema.json"]
+    assert len(urls) == 2
+
+
+def test_a_pin_without_a_hash_is_refused(github):
+    pin = {**PIN, "sha256": {}}
+    with pytest.raises(RuntimeError, match="no sha256 .*vitals.schema.json"):
+        contract_schemas.cached(pin)
+
+
+def test_update_hashes_follows_a_moved_pin(github, monkeypatch, tmp_path):
+    answers, _ = github
+    answers.append(archive(SCHEMAS))
+    pin_file = tmp_path / "contract-pin.json"
+    pin_file.write_text(json.dumps({**PIN, "sha256": {"schemas/old.json": "0"}}))
+    monkeypatch.setattr(contract_schemas, "PIN_FILE", pin_file)
+    contract_schemas.update_hashes()
+    assert json.loads(pin_file.read_text()) == PIN

@@ -24,6 +24,7 @@ def test_pin_names_every_schema_the_service_uses() -> None:
         "medtech/alarms/events",
         "medtech/alarms/ack",
     }
+    assert set(PIN["sha256"]) == set(PIN["schemas"].values())
 
 
 def test_repo_keeps_no_schema_copy() -> None:

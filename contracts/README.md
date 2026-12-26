@@ -10,7 +10,8 @@ commit and the schemas this service uses. One pin covers vitals, predictions and
 | Container image | The `contract` stage of the `Dockerfile` downloads them while the image is built |
 | Device image | The `medtech-system` recipe in medtech-device-os installs them from the contract repo |
 
-Every download uses the pinned commit, never a branch or tag. Nothing is downloaded at runtime.
+Every download uses the pinned commit, never a branch or tag, and each file must match its
+SHA-256 in the pin. Nothing is downloaded at runtime.
 The service does not start if a schema is missing.
 
 ## Update the pin
