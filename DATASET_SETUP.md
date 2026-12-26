@@ -1,6 +1,6 @@
 # Training Data Setup
 
-The shipped model, v5, is trained on generated data only. The training code now uses the public dataset below, so the next version will be trained on it. Vitals sent over MQTT are always synthetic.
+The shipped model is trained on the public dataset below. Vitals sent over MQTT are always synthetic.
 
 ## Train
 

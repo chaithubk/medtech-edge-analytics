@@ -6,17 +6,17 @@ runtime. Board choices and board setup are kept in
 
 ## Does the model need a GPU or TPU?
 
-No. The model is very small: 1,345 numbers in a 6 KB file, with 20 inputs and four small layers.
+No. The model is very small: about 16,000 numbers in a 25 KB file, with 20 inputs and three small layers.
 It scores one patient about every 10 seconds.
 
 | Question | Answer |
 |---|---|
-| How long does one score take? | About 3 microseconds (0.003 ms) on one core of a 2.1 GHz Intel cloud server, 2026-12-25 |
+| How long does one score take? | About 7 microseconds (0.007 ms) on one core of a 2.1 GHz Intel cloud server, 2026-12-26 |
 | How long on a small device? | Not measured yet. It will be slower, but the project target is 100 ms, so there is a lot of room |
 | Will a small device give worse predictions? | We do not expect it. It runs the same model file with the same runtime, so the scores should match. To be checked on real hardware |
 | Would a GPU or TPU improve predictions? | No. It makes large models faster, not a small one more accurate. Accuracy depends on the model and its data ([model history](model-history.md)) |
 
-The server figure is the median of 20,000 runs of model v5 with random inputs, on LiteRT 2.5.0
+The server figure is the median of 20,000 runs of model v6 with random inputs, on LiteRT 2.5.0
 with the plain built-in kernels that the device uses. It covers the model only, not reading MQTT
 messages or preparing the inputs.
 
