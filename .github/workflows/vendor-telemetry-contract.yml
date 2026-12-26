@@ -79,6 +79,7 @@ jobs:
             --tag "${{ steps.tag.outputs.tag }}" \
             --commit "${{ steps.tag.outputs.commit }}" \
             --manifest "$RUNNER_TEMP/manifest.yml"
+          python3 scripts/contract_schemas.py --update-hashes
 
       - name: Vendor shared version helper (no-op until the tag ships helpers/)
         env:
