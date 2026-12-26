@@ -50,7 +50,7 @@ Patient vitals are Protected Health Information (PHI). Transmitting vitals to a 
 
 On-device inference eliminates all three risks architecturally. No vitals leave the device boundary. Privacy is not a policy control or a contractual guarantee — it is a physical constraint.
 
-> **Note:** The current platform uses entirely synthetic data. In a production deployment, this architectural decision becomes a patient-safety and regulatory compliance control, not merely a design preference.
+> **Note:** All vitals in the running platform are synthetic. The model is trained offline on public, de-identified records (`docs/real-patient-evaluation.md`), which never reach the device. In a production deployment, this architectural decision becomes a patient-safety and regulatory compliance control, not merely a design preference.
 
 ### 2. Deterministic Sub-100ms Latency
 
@@ -114,7 +114,7 @@ The last column shows what a real product would need. This project does not plan
 
 | Governance Area | Current State | Production Requirement |
 |---|---|---|
-| Model training data | Synthetic (`src/generated_patients.py`) | Retrospective clinical data with IRB approval |
+| Model training data | Public, de-identified PhysioNet 2019 records since v6 (`docs/real-patient-evaluation.md`); generated patients up to v5 | Retrospective clinical data with IRB approval |
 | Model validation | CI sanity check only: one healthy profile scores `LOW` and one septic shock profile scores `HIGH`. An offline evaluation on public, de-identified patients is in `docs/real-patient-evaluation.md`; it is not a CI gate | Clinical validation study (sensitivity/specificity on holdout set) |
 | Model version tracking | Not implemented. Startup logs the model path only | `model_version` field in every prediction payload; fleet version audit |
 | Model update mechanism | Manual `MODEL_PATH` update + image rebuild | OTA signed model artifact delivery |
