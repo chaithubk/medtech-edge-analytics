@@ -20,7 +20,7 @@ The patient columns show AUROC: 0.5 is a coin toss and 1.0 separates septic from
 
 The baseline comparison above does not adjust for time in intensive care. At the same hour of stay, v5 and SIRS + qSOFA are [level](real-patient-evaluation.md#time-in-intensive-care-is-a-shortcut).
 
-**Judge a version by the real-patient column.** The generated column only shows that training worked. The full real-patient results, split by hospital, are in [real-patient-evaluation.md](real-patient-evaluation.md).
+**Judge a version by the real-patient column.** The generated column only shows that training worked. The full real-patient results, for the training and the test set, are in [real-patient-evaluation.md](real-patient-evaluation.md).
 
 ## How a version is made
 
@@ -42,7 +42,7 @@ python src/train_pipeline.py --note "what changed and why"
 
 It takes under a minute and needs no download. If a step fails, the shipped model stays as it is. To run it on GitHub instead, start the **Train Sepsis Model** workflow and type the note; it opens a pull request with the new model and its row.
 
-Step 6 is separate because hospital B should be scored once per version, not on every run. Follow the download step in [real-patient-evaluation.md](real-patient-evaluation.md#reproduce), then attach the result:
+Step 6 is separate because the test set should be scored once per version, not on every run. Follow the download step in [real-patient-evaluation.md](real-patient-evaluation.md#reproduce), then attach the result:
 
 ```bash
 python src/evaluate_model.py --data-dir ~/challenge-2019/training --output artifacts/evaluation.json
@@ -57,7 +57,7 @@ python src/train_pipeline.py --add-real-report artifacts/evaluation.json
 | The network or training settings | `src/train_and_convert.py` |
 | The 20 inputs | `src/inference/vital_buffer.py` and `src/inference/sepsis_scorer.py`, which the service also uses |
 
-Compare settings on hospital A only, and score hospital B once, when the version is final. Otherwise the settings end up fitted to the test, and the score stops meaning anything. Real records may be used for training, on hospital A only and offline: see the [data terms](real-patient-evaluation.md#data-terms-and-credit).
+Compare settings on the training set only, and score the test set once, when the version is final. Otherwise the settings end up fitted to the test, and the score stops meaning anything. Real records may be used for training, from the training set only: see the [data terms](real-patient-evaluation.md#data-terms-and-credit).
 
 ## Where the record lives
 

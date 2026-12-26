@@ -6,23 +6,25 @@ Educational result on public data. Not a clinical validation, and not evidence t
 
 Model v5 ranks septic hours better than adding up SIRS and qSOFA points, by a small margin. It is far from useful in practice: 96% of its HIGH hours are false alarms.
 
-**The margin disappears at the same hour of stay.** Compared only with patients at the same hour in intensive care, v5 and the baseline are level: 0.635 and 0.642 on hospital B, difference -0.007 (95% CI -0.022 to 0.007). See [Time in intensive care is a shortcut](#time-in-intensive-care-is-a-shortcut).
+**The margin disappears at the same hour of stay.** Compared only with patients at the same hour in intensive care, v5 and the baseline are level: 0.635 and 0.642 on the test set, difference -0.007 (95% CI -0.022 to 0.007). See [Time in intensive care is a shortcut](#time-in-intensive-care-is-a-shortcut).
+
+The public dataset has two parts. This project calls `training_setA` the **training set**: it is used to compare settings, and from now on to train. It calls `training_setB` the **test set**: it is scored once per final version.
 
 | Data | Score | AUROC (95% CI) | AUPRC (95% CI) |
 |---|---|---|---|
-| **Hospital B, final check (20,000 patients)** | **Model v5** | **0.668 (0.654 to 0.683)** | **0.035 (0.032 to 0.040)** |
-| Hospital B | SIRS + qSOFA, no model | 0.653 (0.641 to 0.666) | 0.028 (0.025 to 0.031) |
-| Hospital B | Model v4 | 0.598 (0.586 to 0.610) | 0.019 (0.018 to 0.021) |
-| Hospital A, used to choose v5 (20,336) | Model v5 | 0.637 (0.627 to 0.648) | 0.041 (0.038 to 0.044) |
-| Hospital A | SIRS + qSOFA, no model | 0.625 (0.615 to 0.635) | 0.033 (0.031 to 0.035) |
-| Hospital A | Model v4 | 0.584 (0.575 to 0.594) | 0.027 (0.026 to 0.029) |
+| **Test set, final check (20,000 patients)** | **Model v5** | **0.668 (0.654 to 0.683)** | **0.035 (0.032 to 0.040)** |
+| Test set | SIRS + qSOFA, no model | 0.653 (0.641 to 0.666) | 0.028 (0.025 to 0.031) |
+| Test set | Model v4 | 0.598 (0.586 to 0.610) | 0.019 (0.018 to 0.021) |
+| Training set, used to choose v5 (20,336) | Model v5 | 0.637 (0.627 to 0.648) | 0.041 (0.038 to 0.044) |
+| Training set | SIRS + qSOFA, no model | 0.625 (0.615 to 0.635) | 0.033 (0.031 to 0.035) |
+| Training set | Model v4 | 0.584 (0.575 to 0.594) | 0.027 (0.026 to 0.029) |
 | Both (40,336) | Model v5 | 0.653 (0.645 to 0.661) | 0.038 (0.036 to 0.041) |
 
-An AUROC of 0.5 is chance. The AUPRC of a random score equals the share of septic hours: 0.022 in hospital A, 0.014 in B and 0.018 over all 1,552,210 hours (2,932 patients with sepsis).
+An AUROC of 0.5 is chance. The AUPRC of a random score equals the share of septic hours: 0.022 in the training set, 0.014 in the test set and 0.018 over all 1,552,210 hours (2,932 patients with sepsis).
 
-The intervals of v5 and the baseline overlap, so the difference was also resampled on the same patients: v5 leads by 0.016 AUROC on hospital B (95% CI 0.004 to 0.026).
+The intervals of v5 and the baseline overlap, so the difference was also resampled on the same patients: v5 leads by 0.016 AUROC on the test set (95% CI 0.004 to 0.026).
 
-Alerts at the runtime's risk bands, both hospitals:
+Alerts at the runtime's risk bands, both sets:
 
 | Model | Threshold | Sensitivity | Specificity | PPV | Hours alerting | Challenge utility |
 |---|---|---|---|---|---|---|
@@ -47,9 +49,9 @@ Alerts at the runtime's risk bands, both hospitals:
 
 ### How real patients influenced v5
 
-No real record was used to train it. Hospital A did guide it: its summary figures were looked at, and about 25 settings of the generated patients and the network were compared on it before one was chosen. So the hospital A score is optimistic.
+No real record was used to train it. The training set did guide it: its summary figures were looked at, and about 25 settings of the generated patients and the network were compared on it before one was chosen. So the training set score is optimistic.
 
-Hospital B was scored once with v5, after it was fixed. It is not a perfectly clean test: v4 and the baseline had been scored on it earlier.
+The test set was scored once with v5, after it was fixed. It is not a perfectly clean test: v4 and the baseline had been scored on it earlier.
 
 ## Time in intensive care is a shortcut
 
@@ -61,7 +63,7 @@ In this dataset, patients who stay longer are far more likely to be labelled sep
 - **Sparse labs:** in a sample of 4,000 patients, lactate was present in 2.7% of hours and white cell count in 6.4%. In the hours after a patient's first lactate result, v5 scores 0.611 and the baseline 0.604.
 - **No mental status:** the dataset has no such field, so qSOFA is scored 0 to 2.
 - **Lactate unit:** the Challenge paper lists mg/dL, but the values (median 1.8 in the sample) only make sense as mmol/L, the contract unit. They are used unconverted.
-- **Little headroom in these inputs:** as a reference, a gradient-boosted model trained directly on half of hospital A reached 0.69 on the other half with the same vitals and labs. It was a throwaway experiment and is not shipped.
+- **Little headroom in these inputs:** as a reference, a gradient-boosted model trained directly on half of the training set reached 0.69 on the other half with the same vitals and labs. It could partly tell which patients had a lactate test ordered, so the real headroom is smaller. It is not shipped.
 - **Public training files only:** the Challenge's hidden test sets are not public, so these figures are not comparable with its leaderboard.
 
 ## Reproduce
@@ -81,7 +83,7 @@ The [dataset page](https://physionet.org/content/challenge-2019/1.0.0/) states C
 
 - use the data for offline training and evaluation only, with credit
 - never commit, publish or redistribute records or anything derived per patient; a trained model and aggregate figures may be published
-- train and compare settings on hospital A (`training_setA`) only, and keep hospital B (`training_setB`) for one final score per version
+- train and compare settings on the training set only, and keep the test set for one final score per version
 - publish the training code with any model trained on these records, and credit the dataset next to the model
 - download them in CI only in the manually started training workflow, and delete them with the runner: no cache, no artifact, no patient rows in logs
 - never send the records over MQTT
