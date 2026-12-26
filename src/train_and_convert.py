@@ -36,10 +36,11 @@ if TYPE_CHECKING:
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.evaluate_model import COLUMNS, load_patient, patient_buffers  # noqa: E402
 from src.inference.sepsis_scorer import SepsisScorer  # noqa: E402
+from src.inference.vital_buffer import FEATURE_NAMES  # noqa: E402
 
 TFLITE_OUTPUT_PATH = Path("models") / "sepsis_model.tflite"
 TRAINING_SITE = "training_setA"  # training_setB is kept for one final score per version
-RUNTIME_FEATURE_COUNT = 20
+RUNTIME_FEATURE_COUNT = len(FEATURE_NAMES)
 MEASURED_FIELDS = [field for field, _ in COLUMNS.values()]
 
 REPRESENTATIVE_DATASET_SIZE = 2000

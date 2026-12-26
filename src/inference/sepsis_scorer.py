@@ -1,10 +1,11 @@
 """Sepsis risk scoring using a LiteRT model and engineered features."""
 
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Tuple
 
 import numpy as np
 
+from src.inference.vital_buffer import FEATURE_NAMES
 from src.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -13,75 +14,34 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
-# Small epsilon to avoid division by zero during feature normalization
-_EPSILON = 1e-7
+# Mean, spread and spread of the change over some hours, per field. Rounded figures of the
+# training patients. They only put the model inputs on one scale; they are not clinical
+# reference values.
+_FIELD_SCALE = {
+    "hr": (85.0, 17.0, 12.0),
+    "bp_sys": (120.0, 21.0, 17.0),
+    "bp_dia": (66.0, 13.0, 8.0),
+    "o2_sat": (97.0, 3.0, 2.8),
+    "temperature": (37.0, 0.7, 0.7),
+    "respiratory_rate": (19.0, 5.0, 5.0),
+    "wbc": (11.0, 6.0, 0.0),  # a blood test has no history, so no change either
+    "lactate": (1.6, 1.0, 0.0),
+}
+_SCORES_SCALE = (1.5, 1.3)  # SIRS + qSOFA points
+# One extreme input must not stretch the int8 range of all the others.
+_NORM_LIMIT = 4.0
 
-# ILLUSTRATIVE demo values. The 20-feature layout and these normalisation statistics are
-# not clinically derived or validated; they only keep the demo model's inputs in a sane range.
-# Do not present them as clinical reference values.
-# Shape: (20,) - one entry per feature in the order returned by VitalBuffer.get_all_features()
-#
-# Feature positions:
-#  0- 4: hr_mean, hr_std, hr_min, hr_max, hr_trend
-#  5- 9: bp_sys_mean, bp_sys_std, bp_sys_min, bp_sys_max, bp_sys_trend
-#    10: bp_dia_mean
-# 11-13: temp_mean, temp_std, temp_trend
-#    14: wbc_mean
-#    15: o2_mean
-#    16: rr_mean           (respiratory rate — v2)
-#    17: rr_trend          (respiratory rate dynamics — v2)
-#    18: lactate_mean      (mmol/L — v2)
-#    19: sirs_qsofa_mean   (SIRS + qSOFA composite 0-7 — v2)
-_NORM_MEANS = np.array(
-    [
-        85.0,
-        10.0,
-        60.0,
-        110.0,
-        0.0,  # hr: mean, std, min, max, trend
-        120.0,
-        15.0,
-        90.0,
-        150.0,
-        0.0,  # bp_sys
-        70.0,  # bp_dia_mean
-        37.0,
-        0.1,
-        0.0,  # temperature: mean, std, trend
-        10.0,  # wbc_mean
-        96.0,  # o2_mean
-        16.0,  # rr_mean  (normal ~12-20 bpm)
-        0.0,  # rr_trend
-        1.2,  # lactate_mean  (normal <2 mmol/L)
-        1.5,  # sirs_qsofa_mean  (combined, normal ~0-1)
-    ],
-    dtype=np.float32,
-)
-_NORM_STDS = np.array(
-    [
-        15.0,
-        5.0,
-        15.0,
-        15.0,
-        1.0,  # hr
-        20.0,
-        8.0,
-        15.0,
-        20.0,
-        1.0,  # bp_sys
-        12.0,  # bp_dia_mean
-        0.8,
-        0.1,
-        0.05,  # temperature
-        5.0,  # wbc_mean
-        2.0,  # o2_mean
-        5.0,  # rr_mean
-        1.0,  # rr_trend
-        1.5,  # lactate_mean
-        2.0,  # sirs_qsofa_mean
-    ],
-    dtype=np.float32,
-)
+
+def _scale(feature: str) -> Tuple[float, float]:
+    """Return the mean and spread that normalise ``feature``."""
+    if feature == "sirs_qsofa":
+        return _SCORES_SCALE
+    field = next(f for f in _FIELD_SCALE if feature == f or feature.startswith(f"{f}_"))
+    mean, spread, change_spread = _FIELD_SCALE[field]
+    return (0.0, change_spread) if "_change_" in feature else (mean, spread)
+
+
+_NORM_MEANS, _NORM_STDS = np.array([_scale(f) for f in FEATURE_NAMES], dtype=np.float32).T
 
 
 def _classify_risk(risk_score: float) -> str:
@@ -142,7 +102,7 @@ class SepsisScorer:
             )
 
         try:
-            features = vital_buffer.get_all_features()  # (1, 20) float32
+            features = vital_buffer.get_all_features()
             normalized = self._normalize(features)
 
             start = time.time()
@@ -158,7 +118,7 @@ class SepsisScorer:
                 "risk_level": risk_level,
                 "confidence": round(float(raw_score), 4),
                 "timestamp_ms": int(time.time() * 1000),
-                "features_used": 20,
+                "features_used": len(FEATURE_NAMES),
                 "model_latency_ms": round(latency_ms, 2),
             }
         except Exception as exc:
@@ -170,12 +130,15 @@ class SepsisScorer:
         """Normalize features using pre-computed statistics.
 
         Args:
-            features: np.ndarray of shape (1, 20).
+            features: np.ndarray of shape (n, len(FEATURE_NAMES)).
 
         Returns:
-            Normalized np.ndarray of shape (1, 20).
+            Normalized np.ndarray of the same shape, limited to +/- _NORM_LIMIT.
         """
-        return (features - _NORM_MEANS) / (_NORM_STDS + _EPSILON)
+        scaled: np.ndarray = np.clip(
+            (features - _NORM_MEANS) / _NORM_STDS, -_NORM_LIMIT, _NORM_LIMIT
+        )
+        return scaled
 
     @staticmethod
     def _default_result() -> dict:
@@ -185,6 +148,6 @@ class SepsisScorer:
             "risk_level": "MODERATE",
             "confidence": 0.5,
             "timestamp_ms": int(time.time() * 1000),
-            "features_used": 20,
+            "features_used": len(FEATURE_NAMES),
             "model_latency_ms": 0.0,
         }

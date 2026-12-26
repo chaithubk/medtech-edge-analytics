@@ -4,17 +4,13 @@ Moved from the root README.
 
 ## Feature Engineering
 
-The model input is a `(1, 20)` float32 vector:
+The model input is a `(1, 81)` float32 vector. `FEATURE_NAMES` in `src/inference/vital_buffer.py` lists it in order:
 
-- 0 to 4: heart rate mean/std/min/max/trend
-- 5 to 9: systolic BP mean/std/min/max/trend
-- 10: diastolic BP mean
-- 11 to 13: temperature mean/std/trend
-- 14: white cell count mean
-- 15: oxygen saturation mean
-- 16: respiratory rate mean
-- 17: respiratory rate trend
-- 18: lactate mean
-- 19: SIRS mean + qSOFA mean composite
+- 0 to 5: current heart rate, systolic and diastolic BP, oxygen saturation, temperature and respiratory rate
+- 6 and 7: current white cell count and lactate
+- 8: SIRS mean + qSOFA mean
+- 9 to 80: for each of the six vital signs, the change, lowest, highest and mean over the last 6, 12 and 24 hours
 
-Up to model v4, positions 11 to 14 held the other diastolic BP statistics. Fever and white cell count carry more information about early sepsis.
+The history uses the last reading of each hour. An hour without readings repeats the one before it, and the history restarts for a new patient. Just after a patient is connected, the windows hold only the hours seen so far.
+
+The two blood tests have no history on purpose. How often a test is repeated tells what the staff suspect, not how the patient is, and a model trained on hospital records picks that up.

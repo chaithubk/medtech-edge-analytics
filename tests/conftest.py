@@ -7,6 +7,8 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 
+from src.inference.vital_buffer import FEATURE_NAMES
+
 from src.utils.contract_pin import PINNED_CONTRACT_VERSION as PIN
 
 os.environ.setdefault(
@@ -111,7 +113,9 @@ def mock_tflite_model():
     """Mock LiteRT model."""
     mock_model = MagicMock()
     mock_model.allocate_tensors = MagicMock()
-    mock_model.get_input_details = MagicMock(return_value=[{"index": 0, "shape": (1, 20)}])
+    mock_model.get_input_details = MagicMock(
+        return_value=[{"index": 0, "shape": (1, len(FEATURE_NAMES))}]
+    )
     mock_model.get_output_details = MagicMock(return_value=[{"index": 0, "shape": (1, 1)}])
     mock_model.set_tensor = MagicMock()
     mock_model.invoke = MagicMock()

@@ -36,6 +36,28 @@ Alerts at the runtime's risk bands, both sets:
 - **HIGH** is the band that raises an alarm. v5 raises it a third as often as v4, and catches fewer septic hours. Utility is the Challenge's own score: 1 is the best possible timing, and 0 is a system that never alerts. v5 is the first version above 0.
 - **MODERATE** says little about an intensive care patient: three quarters of their hours reach it. v5 learned from equal numbers of patients with and without sepsis, so an average intensive care patient scores near 50.
 
+## Model v6: real training data and 24 hours of history
+
+v6 was judged once on the test set against five conditions fixed beforehand. It met four and failed the one on false alarms.
+
+| Test set | v5 | v6 | SIRS + qSOFA |
+|---|---|---|---|
+| AUROC at the same hour of stay (95% CI) | 0.635 (0.616 to 0.653) | 0.672 (0.655 to 0.690) | 0.642 (0.625 to 0.658) |
+| AUROC overall | 0.668 | 0.696 | 0.653 |
+| Patients with sepsis warned in the 12 hours before onset | 53% | 60% | |
+| False alarm hours per patient per day | 2.27 | 2.92 | |
+| PPV of a HIGH hour | 0.040 | 0.040 | |
+
+| Condition | Result |
+|---|---|
+| Leads the better of v5 and SIRS + qSOFA by 0.03 at the same hour, lower limit above 0.01 | Met, narrowly: 0.030 (0.019 to 0.044) |
+| Warns at least 5 points more patients than v5 | Met: 6.9 (4.1 to 9.8) |
+| No more false alarm hours than v5 | **Failed: 29% more** |
+| Simulated healthy patients never reach HIGH, and simulated septic ones still alarm | Met |
+| The int8 file scores like the float model | Met |
+
+With the alarm level raised until false alarms fall to 1.9 a day, v6 warns 51% of the patients, about as many as v5. That level was read from the test set, so it is not a fair result and must not be used to choose a setting.
+
 ## Method
 
 `src/evaluate_model.py` scores every hour with the runtime's own `VitalBuffer`, `SepsisScorer` and `TFLiteModel`, so features, normalisation and int8 inference are the deployed ones.

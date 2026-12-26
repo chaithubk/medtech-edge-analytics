@@ -1,6 +1,6 @@
 """Guard: every shipped model must accept exactly what the runtime feeds it.
 
-The runtime builds a (1, 20) vector in VitalBuffer.get_all_features() and
+The runtime builds one row of FEATURE_NAMES in VitalBuffer.get_all_features() and
 normalizes it in SepsisScorer. A model trained on any other shape fails every
 inference, and the service silently degrades. These tests fail the build first.
 """

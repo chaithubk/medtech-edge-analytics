@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from src.inference.vital_buffer import VitalBuffer
+from src.inference.vital_buffer import FEATURE_NAMES, HISTORY_HOURS, HourlyHistory, VitalBuffer
 
 
 def _make_vital(
@@ -39,6 +39,10 @@ def _make_vital(
         "quality": "good",
         "source": "simulator",
     }
+
+
+def _named(buf):
+    return dict(zip(FEATURE_NAMES, buf.get_all_features()[0].tolist()))
 
 
 class TestVitalBuffer:
@@ -112,31 +116,17 @@ class TestVitalBuffer:
         for i in range(10):
             buf.add_vital(_make_vital(ts_offset=i))
         features = buf.get_all_features()
-        assert features.shape == (1, 20)
+        assert features.shape == (1, len(FEATURE_NAMES))
         assert features.dtype == np.float32
 
     def test_get_features_clinical_values(self):
-        """Feature positions 15-19 should reflect v2 clinical fields."""
         buf = VitalBuffer(size=360)
+        vital = {"o2_sat": 96.0, "respiratory_rate": 20.0, "lactate": 2.0}
         for i in range(10):
-            buf.add_vital(
-                _make_vital(
-                    o2_sat=96.0,
-                    respiratory_rate=20.0,
-                    lactate=2.0,
-                    sirs_score=2,
-                    qsofa_score=1,
-                    ts_offset=i,
-                )
-            )
-        features = buf.get_all_features()
-        assert abs(float(features[0, 15]) - 96.0) < 0.01  # o2_mean
-        assert abs(float(features[0, 16]) - 20.0) < 0.01  # rr_mean
-        # rr_trend (17) near 0 since RR is constant
-        assert abs(float(features[0, 17])) < 0.1
-        assert abs(float(features[0, 18]) - 2.0) < 0.01  # lactate_mean
-        # sirs_qsofa composite = sirs_score_mean (2.0) + qsofa_score_mean (1.0) = 3.0
-        assert abs(float(features[0, 19]) - 3.0) < 0.01
+            buf.add_vital(_make_vital(**vital, sirs_score=2, qsofa_score=1, ts_offset=i))
+        features = _named(buf)
+        for name, expected in {**vital, "sirs_qsofa": 3.0}.items():
+            assert abs(features[name] - expected) < 0.01, name
 
     def test_missing_vital_field(self):
         buf = VitalBuffer()
@@ -147,5 +137,55 @@ class TestVitalBuffer:
     def test_get_features_empty_buffer(self):
         buf = VitalBuffer()
         features = buf.get_all_features()
-        assert features.shape == (1, 20)
+        assert features.shape == (1, len(FEATURE_NAMES))
         assert np.all(features == 0.0)
+
+
+HOUR = 360  # readings per hour, 10 seconds apart
+
+
+class TestHourlyHistory:
+    def test_windows_look_back_over_the_named_hours(self):
+        buf = VitalBuffer()
+        for hour in range(25):
+            buf.add_vital(_make_vital(hr=60.0 + hour, ts_offset=hour * HOUR))
+        features = _named(buf)
+        for hours in HISTORY_HOURS:
+            assert features[f"hr_change_{hours}h"] == hours
+            assert features[f"hr_low_{hours}h"] == 84 - hours
+            assert features[f"hr_high_{hours}h"] == 84
+            assert features[f"hr_mean_{hours}h"] == 84 - hours / 2
+
+    def test_newest_reading_of_an_hour_replaces_the_one_before(self):
+        buf = VitalBuffer()
+        for i, hr in enumerate((70.0, 90.0, 80.0)):
+            buf.add_vital(_make_vital(hr=hr, ts_offset=i))
+        features = _named(buf)
+        assert features["hr_low_24h"] == features["hr_high_24h"] == 80
+
+    def test_hours_without_readings_repeat_the_last_one(self):
+        buf = VitalBuffer()
+        buf.add_vital(_make_vital(hr=60.0))
+        buf.add_vital(_make_vital(hr=100.0, ts_offset=3 * HOUR))
+        features = _named(buf)
+        assert len(buf.get_history()) == 1  # the 10-second window restarts after a gap
+        assert features["hr_change_6h"] == 40
+        assert features["hr_mean_6h"] == (3 * 60 + 100) / 4
+
+    def test_history_restarts_after_a_day_without_readings(self):
+        buf = VitalBuffer()
+        buf.add_vital(_make_vital(hr=60.0))
+        buf.add_vital(_make_vital(hr=100.0, ts_offset=30 * HOUR))
+        assert _named(buf)["hr_low_24h"] == 100
+
+    def test_new_patient_does_not_inherit_history(self):
+        buf = VitalBuffer()
+        buf.add_vital(_make_vital(hr=60.0))
+        buf.add_vital({**_make_vital(hr=100.0, ts_offset=HOUR), "patient_id": "other"})
+        assert _named(buf)["hr_low_24h"] == 100
+
+    def test_readings_without_a_timestamp_stay_in_one_hour(self):
+        history = HourlyHistory()
+        for hr in (60.0, 90.0):
+            history.add({**_make_vital(hr=hr), "timestamp": None})
+        assert history.features()[:3] == [0.0, 90.0, 90.0]

@@ -6,7 +6,7 @@ runtime. Board choices and board setup are kept in
 
 ## Does the model need a GPU or TPU?
 
-No. The model is very small: 1,345 numbers in a 6 KB file, with 20 inputs and four small layers.
+No. The model is very small: about 26,000 numbers in a 34 KB file, with 81 inputs and three layers.
 It scores one patient about every 10 seconds.
 
 | Question | Answer |

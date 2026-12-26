@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
+from src.inference.vital_buffer import FEATURE_NAMES
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -92,13 +93,13 @@ class TFLiteModel:
         """Run inference on feature vector.
 
         Args:
-            features: np.ndarray of shape (1, 20) float32.
+            features: np.ndarray of shape (1, n) float32, n being the model's input count.
 
         Returns:
             Sepsis probability in range [0.0, 1.0].
 
         Raises:
-            ValueError: If input shape does not match expected (1, 20).
+            ValueError: If the shape is not the model's input shape.
         """
         if not self.is_loaded():
             logger.error("Model not loaded, returning neutral prediction")
@@ -136,7 +137,7 @@ class TFLiteModel:
         """Return expected input shape."""
         if self._input_details:
             return tuple(self._input_details[0]["shape"])
-        return (1, 20)
+        return (1, len(FEATURE_NAMES))
 
     def get_output_shape(self) -> tuple:
         """Return expected output shape."""

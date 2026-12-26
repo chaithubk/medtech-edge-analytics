@@ -2,12 +2,85 @@
 
 import statistics
 from collections import deque
+from typing import List, Optional
 
 import numpy as np
 
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+HISTORY_FIELDS = (
+    "hr",
+    "bp_sys",
+    "bp_dia",
+    "o2_sat",
+    "temperature",
+    "respiratory_rate",
+)
+# No history for these: how often a blood test is repeated tells what the staff suspect,
+# not how the patient is, and a model trained on hospital records picks that up.
+LAB_FIELDS = ("wbc", "lactate")
+HISTORY_HOURS = (6, 12, 24)
+HISTORY_STATS = ("change", "low", "high", "mean")
+_HOUR_MS = 3_600_000
+_HOURS_KEPT = max(HISTORY_HOURS) + 1  # the current hour and the ones before it
+
+# Order of the model input. sepsis_scorer normalises by these names.
+FEATURE_NAMES = (
+    *HISTORY_FIELDS,
+    *LAB_FIELDS,
+    "sirs_qsofa",
+    *(f"{f}_{s}_{h}h" for f in HISTORY_FIELDS for h in HISTORY_HOURS for s in HISTORY_STATS),
+)
+
+
+class HourlyHistory:
+    """The last reading of each hour of one patient, for up to 24 hours.
+
+    The current hour holds the newest reading. An hour without readings repeats
+    the one before it, because the last known value is the best one available.
+    """
+
+    def __init__(self) -> None:
+        """Start without history."""
+        self._hours: deque = deque(maxlen=_HOURS_KEPT)
+        self._first_ms: Optional[float] = None
+        self._hour = 0
+
+    def clear(self) -> None:
+        """Forget everything, for a new patient or a corrected clock."""
+        self._hours.clear()
+        self._first_ms = None
+        self._hour = 0
+
+    def add(self, vital: dict) -> None:
+        """Record ``vital`` as the newest reading of its hour."""
+        values = [float(vital[field]) for field in HISTORY_FIELDS]
+        timestamp = vital.get("timestamp")
+        if self._first_ms is None:
+            self._first_ms = timestamp
+        hour = self._hour
+        if timestamp is not None and self._first_ms is not None:
+            hour = int((timestamp - self._first_ms) // _HOUR_MS)
+        if not self._hours or hour - self._hour >= _HOURS_KEPT:
+            self.clear()
+            self._first_ms = timestamp
+            self._hours.append(values)
+            return
+        for _ in range(hour - self._hour):
+            self._hours.append(self._hours[-1])
+        self._hour = max(hour, self._hour)
+        self._hours[-1] = values
+
+    def features(self) -> List[float]:
+        """Return change, low, high and mean per field and window, in FEATURE_NAMES order."""
+        hours = np.array(self._hours)
+        windows = [hours[-(h + 1) :] for h in HISTORY_HOURS]
+        stats = [(hours[-1] - w[0], w.min(0), w.max(0), w.mean(0)) for w in windows]
+        # window, statistic, field -> field, window, statistic
+        flat: List[float] = np.array(stats).transpose(2, 0, 1).ravel().tolist()
+        return flat
 
 
 class VitalBuffer:
@@ -42,12 +115,13 @@ class VitalBuffer:
         self._size = size
         self._max_gap_ms = max_gap_s * 1000
         self._buffer: deque = deque(maxlen=size)
+        self._history = HourlyHistory()
 
     def add_vital(self, vital: dict) -> bool:
         """Add a v2 vital reading to the buffer.
 
         The buffer only ever holds one patient and one continuous run of
-        samples, so features never mix patients or bridge an outage.
+        samples. The hourly history also holds one patient, but survives a gap.
 
         Args:
             vital: Dict containing at minimum the keys in REQUIRED_FIELDS.
@@ -67,6 +141,7 @@ class VitalBuffer:
         if self._buffer and not self._continues_window(vital):
             return False
         self._buffer.append(vital)
+        self._history.add(vital)
         return True
 
     def _continues_window(self, vital: dict) -> bool:
@@ -75,6 +150,7 @@ class VitalBuffer:
         if vital.get("patient_id") != last.get("patient_id"):
             logger.info("Patient changed; starting a new scoring window")
             self._buffer.clear()
+            self._history.clear()
             return True
         if vital.get("timestamp") is None or last.get("timestamp") is None:
             return True
@@ -86,6 +162,8 @@ class VitalBuffer:
                 "Gap of %.0f s between samples; starting a new scoring window", elapsed_ms / 1000
             )
             self._buffer.clear()
+            if elapsed_ms < 0:
+                self._history.clear()  # its hours no longer match the clock
             return True
         if elapsed_ms < 0:
             logger.warning("Out-of-order sample (%.0f s old), skipping", -elapsed_ms / 1000)
@@ -186,51 +264,17 @@ class VitalBuffer:
         return self._size
 
     def get_all_features(self) -> np.ndarray:
-        """Return 20-feature vector shaped (1, 20) for LiteRT model input.
+        """Return the model input: the newest reading and the patient's last 24 hours.
 
-        Feature order (CRITICAL - must match model normalization constants):
-          0-4:   hr_mean, hr_std, hr_min, hr_max, hr_trend
-          5-9:   bp_sys_mean, bp_sys_std, bp_sys_min, bp_sys_max, bp_sys_trend
-          10:    bp_dia_mean
-          11-13: temp_mean, temp_std, temp_trend
-          14:    wbc_mean
-          15:    o2_mean
-          16:    rr_mean           (respiratory rate — v2 clinical field)
-          17:    rr_trend          (respiratory rate dynamics — v2 clinical field)
-          18:    lactate_mean      (lactate level — v2 clinical field)
-          19:    sirs_qsofa_mean   (mean SIRS + mean qSOFA composite — v2 clinical field)
+        The order is ``FEATURE_NAMES`` and must match the model.
 
         Returns:
-            np.ndarray of shape (1, 20) dtype float32.
+            np.ndarray of shape (1, len(FEATURE_NAMES)) dtype float32.
         """
-        stats = self.get_stats()
-        if not stats:
+        if not self._buffer:
             logger.warning("Empty buffer, returning zero features")
-            return np.zeros((1, 20), dtype=np.float32)
-
-        features = np.array(
-            [
-                stats["hr_mean"],
-                stats["hr_std"],
-                stats["hr_min"],
-                stats["hr_max"],
-                stats["hr_trend"],
-                stats["bp_sys_mean"],
-                stats["bp_sys_std"],
-                stats["bp_sys_min"],
-                stats["bp_sys_max"],
-                stats["bp_sys_trend"],
-                stats["bp_dia_mean"],
-                stats["temp_mean"],
-                stats["temp_std"],
-                stats["temp_trend"],
-                stats["wbc_mean"],
-                stats["o2_mean"],
-                stats["rr_mean"],
-                stats["rr_trend"],
-                stats["lactate_mean"],
-                stats["sirs_score_mean"] + stats["qsofa_score_mean"],  # composite 0-7
-            ],
-            dtype=np.float32,
-        ).reshape(1, 20)
-        return features
+            return np.zeros((1, len(FEATURE_NAMES)), dtype=np.float32)
+        newest = self._buffer[-1]
+        now = [float(newest[field]) for field in (*HISTORY_FIELDS, *LAB_FIELDS)]
+        scores = float(newest["sirs_score"]) + float(newest["qsofa_score"])
+        return np.array([[*now, scores, *self._history.features()]], dtype=np.float32)

@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.inference.sepsis_scorer import SepsisScorer, _classify_risk
-from src.inference.vital_buffer import VitalBuffer
+from src.inference.vital_buffer import FEATURE_NAMES, VitalBuffer
 
 
 def _make_vital(
@@ -132,7 +132,7 @@ class TestSepsisScorer:
         _fill_buffer(buf, _make_vital(80, 120, 80, 97, 37.0))
         scorer = SepsisScorer(_mock_model(0.2))
         result = scorer.score(buf)
-        assert result["features_used"] == 20
+        assert result["features_used"] == len(FEATURE_NAMES)
 
     @pytest.mark.slow
     def test_latency(self):
