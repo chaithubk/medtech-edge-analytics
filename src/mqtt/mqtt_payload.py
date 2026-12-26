@@ -17,7 +17,7 @@ Forward-compatibility:
 
 import json
 import pathlib
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Tuple
 
 import fastjsonschema
 
@@ -66,23 +66,6 @@ _VITAL_REQUIRED_FIELDS = [
 # All property names permitted by the v2 contract (additionalProperties: false).
 _VITAL_ALLOWED_FIELDS: frozenset = frozenset(_VITAL_REQUIRED_FIELDS)
 
-# Physiological plausibility limits (field: (min, max), inclusive). Reject only values that
-# cannot be a real measurement. Source of truth: medtech-telemetry-contract
-# docs/adr/0002-vitals-validity-ranges.md; keep in step with it.
-_VITAL_RANGES: Dict[str, tuple] = {
-    "hr": (20.0, 300.0),
-    "bp_sys": (30.0, 300.0),
-    "bp_dia": (10.0, 200.0),
-    "o2_sat": (30.0, 100.0),
-    "temperature": (25.0, 45.0),
-    "respiratory_rate": (2.0, 80.0),
-    "wbc": (0.1, 500.0),
-    "lactate": (0.1, 30.0),
-    "creatinine": (0.1, 30.0),
-    "sirs_score": (0.0, 4.0),
-    "qsofa_score": (0.0, 3.0),
-}
-
 _PREDICTION_REQUIRED_FIELDS = [
     "risk_score",
     "risk_level",
@@ -94,6 +77,8 @@ _PREDICTION_REQUIRED_FIELDS = [
 
 
 _validate_schema: Optional[Callable[[Any], Any]] = None
+# Inclusive (min, max) per field, read from the contract schema. JSON Schema alone lets NaN pass.
+_limits: Dict[str, Tuple[float, float]] = {}
 
 
 def load_schema() -> pathlib.Path:
@@ -103,10 +88,16 @@ def load_schema() -> pathlib.Path:
         OSError: If the schema is missing or unreadable.
         ValueError: If the file is not a usable JSON Schema.
     """
-    global _validate_schema
+    global _validate_schema, _limits
     path = resolve_schema_path()
     try:
-        _validate_schema = fastjsonschema.compile(json.loads(path.read_text(encoding="utf-8")))
+        schema = json.loads(path.read_text(encoding="utf-8"))
+        _validate_schema = fastjsonschema.compile(schema)
+        _limits = {
+            field: (float(spec["minimum"]), float(spec["maximum"]))
+            for field, spec in schema.get("properties", {}).items()
+            if "minimum" in spec and "maximum" in spec
+        }
     except (json.JSONDecodeError, fastjsonschema.JsonSchemaDefinitionException) as exc:
         raise ValueError(f"Vitals contract schema at '{path}' is not usable: {exc}") from exc
     return path
@@ -122,7 +113,7 @@ def parse_vital(payload_str: str) -> dict:
             MINOR/PATCH producer upgrades).
     - All required fields must be present.
     - ``sepsis_onset_ts`` must be ``None`` or an integer epoch-ms value.
-    - Numeric vitals must fall within the expected clinical ranges.
+    - Numeric vitals must fall within the limits of the contract schema.
     - The payload must satisfy the vitals contract schema.
     - ``patient_id`` must not be empty.
 
@@ -135,7 +126,7 @@ def parse_vital(payload_str: str) -> dict:
     Raises:
         ValueError: If JSON is invalid, version is incompatible, required
             fields are missing, ``sepsis_onset_ts`` has an invalid type, or
-            numeric values are out of the expected clinical range.
+            numeric values are outside the limits of the contract schema.
     """
     try:
         data: Dict[str, Any] = json.loads(payload_str)
@@ -201,8 +192,12 @@ def parse_vital(payload_str: str) -> dict:
         logger.warning("Invalid altered_mentation value: %r", data.get("altered_mentation"))
         raise ValueError("'altered_mentation' must be a boolean value")
 
+    if _validate_schema is None:
+        load_schema()
+    assert _validate_schema is not None
+
     # --- Numeric range validation ---
-    for field, (lo, hi) in _VITAL_RANGES.items():
+    for field, (lo, hi) in _limits.items():
         try:
             value = float(data[field])
         except (TypeError, ValueError) as exc:
@@ -213,9 +208,6 @@ def parse_vital(payload_str: str) -> dict:
             raise ValueError(f"Value for '{field}' out of range [{lo}, {hi}]: {value}")
 
     # --- Full contract schema (types, enums, everything not covered above) ---
-    if _validate_schema is None:
-        load_schema()
-    assert _validate_schema is not None
     try:
         _validate_schema(data)
     except fastjsonschema.JsonSchemaException as exc:
