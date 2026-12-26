@@ -24,13 +24,14 @@ import json
 import sys
 from pathlib import Path
 
-TRAINING_SOURCES = ["src/train_and_convert.py", "src/generated_patients.py"]
+TRAINING_SOURCES = ["src/train_and_convert.py"]
 
 # Patterns that require model regeneration
 MODEL_AFFECTING_PATTERNS = [
-    "Vital(",  # How generated patients look
-    "_SHARE",  # Mix of generated patients
-    "TRAINING_PATIENTS",  # Training set size
+    "_SHARE",  # Share of quiet hours in each risk band
+    "NETWORKS",  # Number of merged networks
+    "LAYERS",  # Network width
+    "DROPOUT",  # Hyperparameter: regularization
     "WEIGHT_PENALTY",  # Hyperparameter: regularization
     "def build_model",  # Model architecture
     "keras.layers",  # Layer changes
