@@ -2,12 +2,34 @@
 
 import statistics
 from collections import deque
+from typing import Dict, List, Tuple
 
 import numpy as np
 
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+# Values the sepsis model can be used on, inclusive. Narrower than the contract, which also
+# accepts 0 so that a cardiac arrest can raise an alarm. The model never saw such a patient.
+MODEL_INPUT_RANGES: Dict[str, Tuple[float, float]] = {
+    "hr": (20.0, 300.0),
+    "bp_sys": (30.0, 300.0),
+    "bp_dia": (10.0, 200.0),
+    "o2_sat": (30.0, 100.0),
+    "temperature": (25.0, 45.0),
+    "respiratory_rate": (2.0, 80.0),
+    "wbc": (0.1, 500.0),
+    "lactate": (0.1, 30.0),
+    "creatinine": (0.1, 30.0),
+    "sirs_score": (0.0, 4.0),
+    "qsofa_score": (0.0, 3.0),
+}
+
+
+def outside_model_range(vital: dict) -> List[str]:
+    """Return the fields of ``vital`` that the sepsis model must not be given."""
+    return [f for f, (lo, hi) in MODEL_INPUT_RANGES.items() if not lo <= float(vital[f]) <= hi]
 
 
 class VitalBuffer:

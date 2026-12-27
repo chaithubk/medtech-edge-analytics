@@ -1,6 +1,6 @@
 """Boundary tests for the shared vitals validity ranges.
 
-Limits mirror medtech-telemetry-contract docs/adr/0002-vitals-validity-ranges.md.
+The limits are read from the pinned schema, so a pin update needs no change here.
 Each limit is accepted (inclusive) and the value just outside it is rejected; NaN is rejected.
 """
 
@@ -10,6 +10,7 @@ import pytest
 
 from src.mqtt import mqtt_payload
 from src.utils.contract_pin import PINNED_CONTRACT_VERSION as PIN
+from src.utils.schema_loader import resolve_schema_path
 
 _BASE = {
     "version": PIN,
@@ -35,19 +36,9 @@ _BASE = {
     "source": "simulator",
 }
 
-# field: (min, max) per the ADR table.
-ADR_LIMITS = {
-    "hr": (20, 300),
-    "bp_sys": (30, 300),
-    "bp_dia": (10, 200),
-    "o2_sat": (30, 100),
-    "temperature": (25, 45),
-    "respiratory_rate": (2, 80),
-    "wbc": (0.1, 500),
-    "lactate": (0.1, 30),
-    "creatinine": (0.1, 30),
-    "sirs_score": (0, 4),
-    "qsofa_score": (0, 3),
+_SCHEMA = json.loads(resolve_schema_path().read_text(encoding="utf-8"))
+LIMITS = {
+    f: (s["minimum"], s["maximum"]) for f, s in _SCHEMA["properties"].items() if "maximum" in s
 }
 
 _EPS = 0.01
@@ -59,13 +50,9 @@ def _parse(**overrides):
     return mqtt_payload.parse_vital(json.dumps(payload))
 
 
-def test_ranges_match_adr():
-    assert {k: tuple(v) for k, v in mqtt_payload._VITAL_RANGES.items()} == ADR_LIMITS
-
-
-@pytest.mark.parametrize("field", sorted(ADR_LIMITS))
+@pytest.mark.parametrize("field", sorted(LIMITS))
 def test_limits_inclusive_and_nearest_outside_rejected(field):
-    lo, hi = ADR_LIMITS[field]
+    lo, hi = LIMITS[field]
     assert _parse(**{field: lo})[field] == lo
     assert _parse(**{field: hi})[field] == hi
     for outside in (lo - _EPS, hi + _EPS):

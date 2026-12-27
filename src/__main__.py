@@ -15,7 +15,7 @@ from src.alarms.rules import DEFAULT_RULES_PATH, load_rules
 from src.alarms.service import AlarmService
 from src.inference.sepsis_scorer import SepsisScorer
 from src.inference.tflite_model import TFLiteModel
-from src.inference.vital_buffer import VitalBuffer
+from src.inference.vital_buffer import VitalBuffer, outside_model_range
 from src.mqtt import mqtt_payload, prediction_contract
 from src.mqtt.mqtt_client import MQTTClient
 from src.utils.config import Config
@@ -232,7 +232,16 @@ def main():
                 return
             # Limit alarms use the unfiltered sample and do not depend on the model.
             alarms.on_vital(vital)
-            if not recent.is_full() or not buffer.add_vital(recent.median_sample()):
+            if not recent.is_full():
+                return
+            sample = recent.median_sample()
+            unusable = outside_model_range(sample)
+            if unusable:
+                # For example a stopped heart. A sepsis risk would be meaningless, or falsely low.
+                publish_status("degraded")
+                logger.warning("Prediction suppressed: outside the model's range: %s", unusable)
+                return
+            if not buffer.add_vital(sample):
                 return
             result = scorer.score(buffer)
             if scorer.degraded:

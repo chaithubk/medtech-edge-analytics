@@ -28,8 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.generated_patients import generate_windows, qsofa_score, sirs_score  # noqa: E402
 from src.inference.sepsis_scorer import SepsisScorer  # noqa: E402
 from src.inference.tflite_model import TFLiteModel  # noqa: E402
-from src.inference.vital_buffer import VitalBuffer  # noqa: E402
-from src.mqtt.mqtt_payload import _VITAL_RANGES  # noqa: E402
+from src.inference.vital_buffer import MODEL_INPUT_RANGES, VitalBuffer  # noqa: E402
 
 DEFAULT_MODEL_PATH = "models/sepsis_model.tflite"
 RANDOM_SEED = 42
@@ -76,7 +75,7 @@ def load_patient(
     a third of the records start later than hour 1.
 
     Gaps are filled with the last earlier value, never a later one, because the
-    device could not have seen it. A value outside the contract range counts as
+    device could not have seen it. A value outside the model's range counts as
     not measured. ``unmeasured`` replaces the healthy values used until the first
     measurement.
     """
@@ -86,7 +85,7 @@ def load_patient(
     lactate_known = np.zeros(len(raw), dtype=bool)
     for column, (field, fallback) in COLUMNS.items():
         values = pd.to_numeric(raw[column], errors="coerce")
-        low, high = _VITAL_RANGES[field]
+        low, high = MODEL_INPUT_RANGES[field]
         outside = values.notna() & ~values.between(low, high)
         rejected += int(outside.sum())
         filled = values.mask(outside).ffill()

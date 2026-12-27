@@ -54,16 +54,9 @@ will; that message carries the service start time in `timestamp_ms`.
 
 ### Input validation ranges
 
-- `hr`: 30 to 180
-- `bp_sys`: 60 to 200
-- `bp_dia`: 30 to 130
-- `o2_sat`: 50 to 100
-- `temperature`: 32 to 42
-- `respiratory_rate`: 5 to 60
-- `wbc`: 0.5 to 100
-- `lactate`: 0.1 to 30
-- `sirs_score`: 0 to 4
-- `qsofa_score`: 0 to 3
+The limits are the `minimum` and `maximum` of the pinned `vitals.schema.json`. A message with a value outside them is rejected as a whole. The reasons are in the contract repo, `docs/adr/0002-vitals-validity-ranges.md`.
+
+The sepsis model has its own, narrower limits: `MODEL_INPUT_RANGES` in `src/inference/vital_buffer.py`. A sample outside them is still checked for alarms but not scored.
 
 ### Prediction payload fields
 

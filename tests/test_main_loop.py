@@ -8,10 +8,13 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.__main__ import _SCENARIOS
+from src.mqtt import mqtt_payload
 from src.utils.config import Config
 from src.utils.contract_pin import PINNED_CONTRACT_VERSION as PIN
+from src.utils.schema_loader import resolve_schema_path
 
 _SCHEMA_ENV = "MEDTECH_VITALS_SCHEMA"
+_STOPPED = {"hr": 0, "respiratory_rate": 0, "o2_sat": 0, "bp_sys": 0, "bp_dia": 0}
 
 
 @pytest.fixture
@@ -249,6 +252,56 @@ def _start_alarms(mqtt):
 def _alarm_events(mqtt):
     events = [json.loads(p) for p in _published(mqtt, Config.MQTT_TOPIC_ALARM_EVENTS)]
     return [(e["event"], e["condition"]) for e in events]
+
+
+@pytest.fixture
+def zero_allowed(monkeypatch, tmp_path):
+    """The vitals schema with 0 as the lowest vital sign, as in contract 3.2.0."""
+    schema = json.loads(resolve_schema_path().read_text(encoding="utf-8"))
+    for field in _STOPPED:
+        schema["properties"][field]["minimum"] = 0
+    path = tmp_path / "vitals.schema.json"
+    path.write_text(json.dumps(schema), encoding="utf-8")
+    monkeypatch.setenv(_SCHEMA_ENV, str(path))
+    yield
+    monkeypatch.undo()
+    mqtt_payload.load_schema()
+
+
+def test_a_stopped_heart_raises_high_alarms_and_no_risk_score(run_main, zero_allowed):
+    """Two samples are enough for the alarms. The score is withdrawn, never reported as low."""
+
+    def arrest(mqtt):
+        vitals = _start_alarms(mqtt)[Config.MQTT_TOPIC_VITALS]
+        now = int(time.time() * 1000)
+
+        def deliver(values, count):
+            nonlocal now
+            for _ in range(count):
+                now += 1
+                vitals(json.dumps({**_SCENARIOS["healthy"], "timestamp": now, **values}))
+
+        deliver({}, 5)
+        assert len(_published(mqtt, Config.MQTT_TOPIC_PREDICTIONS)) == 1
+        deliver(_STOPPED, 2)
+        assert _alarm_events(mqtt) == [
+            ("RAISED", c) for c in ("HR_LOW", "RR_LOW", "SPO2_LOW", "BP_SYS_LOW")
+        ]
+        state = json.loads(_published(mqtt, Config.MQTT_TOPIC_ALARM_STATE)[-1])
+        assert {a["priority"] for a in state["alarms"]} == {"HIGH"}
+
+        mqtt.publish.reset_mock()
+        deliver(_STOPPED, 3)
+        assert _published(mqtt, Config.MQTT_TOPIC_PREDICTIONS) == []
+        status = json.loads(_published(mqtt, Config.MQTT_TOPIC_STATUS)[-1])
+        assert status["status"] == "degraded"
+
+        deliver({}, 3)
+        assert len(_published(mqtt, Config.MQTT_TOPIC_PREDICTIONS)) == 1
+
+    scorer = _ok_scorer()
+    scorer.score.return_value.update(risk_score=12.0, risk_level="LOW", confidence=0.12)
+    run_main(model_loaded=True, scorer=scorer, before_loop=arrest)
 
 
 def test_limit_alarms_work_without_a_model(run_main):

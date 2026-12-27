@@ -195,7 +195,7 @@ class TestMqttPayload:
 
     def test_parse_vital_o2_out_of_range(self):
         data = json.loads(self.VALID_VITAL)
-        data["o2_sat"] = 20.0
+        data["o2_sat"] = -1.0
         with pytest.raises(ValueError, match="out of range"):
             mqtt_payload.parse_vital(json.dumps(data))
 

@@ -3,7 +3,7 @@
 import numpy as np
 
 import src.generated_patients as gp
-from src.mqtt.mqtt_payload import _VITAL_RANGES
+from src.inference.vital_buffer import MODEL_INPUT_RANGES
 
 
 def _vital(**changes):
@@ -38,7 +38,7 @@ def test_windows_look_like_device_windows():
     for window in windows:
         for vital in window.get_history():
             for field, value in vital.items():
-                low, high = _VITAL_RANGES[field]
+                low, high = MODEL_INPUT_RANGES[field]
                 assert low <= value <= high, (field, value)
 
 

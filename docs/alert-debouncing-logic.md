@@ -11,8 +11,23 @@ Rules are data in `src/alarms/rules.json`. For example, `HR_HIGH` raises when `h
 - The gap between `limit` and `clear_at` stops an alarm from switching on and off near the limit.
 - Counting samples in a row ignores a single spike. A time gap above `max_gap_s` restarts the count.
 - A missing or non-numeric value neither raises nor clears an alarm.
+- `worse_by` says how far a value must move past the acknowledged one before the alarm alerts again. For example, `SPO2_LOW` acknowledged at 89% alerts again at 84% or less, on 2 samples in a row. A fall to 0 always alerts again.
 - Limits are fixed. Nothing adapts, learns or tunes itself.
-- A rule file with an unknown priority, a duplicate code or a `clear_at` past its limit is refused at load.
+- A rule file with an unknown priority, a duplicate code, a missing `worse_by` or a `clear_at` past its limit is refused at load.
+
+## A stopped heart and a faulty sensor
+
+From contract 3.2.0 a vital sign of 0 is a measurement: the sensor works and finds no heartbeat, breath or pulse. It raises the ordinary `HR_LOW`, `RR_LOW`, `SPO2_LOW` and `BP_SYS_LOW` alarms, all HIGH, on the second sample. An older contract refuses the message.
+
+| What the publisher sends | What staff see |
+|---|---|
+| 0 | HIGH patient alarm |
+| A value no patient can have, or a broken message | `VITALS_REJECTED` after 3 in a row |
+| Nothing | `VITALS_STALE` |
+
+The service cannot tell a loose sensor that wrongly sends 0 from an arrest. It alarms, because a false alarm is safer than a missed arrest. The `quality` field never suppresses an alarm.
+
+The sepsis model never saw a patient without a heartbeat, so no risk score is published while the filtered sample is outside `MODEL_INPUT_RANGES`. The status is `degraded` until the values are back.
 
 Technical alarms (`VITALS_STALE`, `VITALS_REJECTED`, `ANALYTICS_DEGRADED`) have no limit. The service reports whether the condition is present.
 
@@ -21,11 +36,13 @@ Technical alarms (`VITALS_STALE`, `VITALS_REJECTED`, `ANALYTICS_DEGRADED`) have 
 | State | Meaning |
 |---|---|
 | `ACTIVE_UNACKED` | Condition present, not acknowledged |
-| `ACTIVE_ACKED` | Condition present, acknowledged. Ends when the condition clears |
+| `ACTIVE_ACKED` | Condition present, acknowledged. Ends when the condition clears. Returns to `ACTIVE_UNACKED` when the value gets clearly worse |
 | `LATCHED_UNACKED` | Patient condition gone, shown until acknowledged |
 
 - Technical alarms do not latch.
 - A condition that returns while latched reopens the same alarm.
+- An alarm that alerts again keeps its `alarm_id`, loses its `ack` and sends a new `RAISED` event. The next acknowledgement starts from the new value.
+- The snapshot does not hold the acknowledged value. After a restart the limit is used instead, so an acknowledged alarm may alert once more than needed.
 - When the patient changes, active alarms close under the previous patient. They never move to the new one.
 
 ## Publishing
