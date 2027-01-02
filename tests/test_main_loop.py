@@ -23,7 +23,9 @@ def run_main(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["medtech-edge-analytics", "--scenario", "sepsis"])
     monkeypatch.setattr(Config, "VITAL_INTERVAL_S", 0)
 
-    def _run(model_loaded: bool, scorer=None, connect_ok: bool = True, before_loop=None):
+    def _run(
+        model_loaded: bool, scorer=None, connect_ok: bool = True, before_loop=None, model_error=None
+    ):
         mqtt = MagicMock()
 
         def connect():
@@ -35,6 +37,7 @@ def run_main(monkeypatch):
         mqtt.publish.return_value = True
         model = MagicMock()
         model.load.return_value = model_loaded
+        model.load.side_effect = model_error
         model.is_loaded.return_value = model_loaded
         patches = [
             patch("src.__main__.TFLiteModel", return_value=model),
@@ -187,13 +190,6 @@ def test_main_loop_feeds_the_systemd_watchdog(run_main):
     notify.watchdog.assert_called()
 
 
-def test_missing_prediction_schemas_is_fatal(run_main, monkeypatch, tmp_path):
-    monkeypatch.setenv("MEDTECH_PREDICTIONS_SCHEMA_DIR", str(tmp_path))
-    with pytest.raises(SystemExit) as exc:
-        run_main(model_loaded=True)
-    assert exc.value.code == 1
-
-
 def test_unusable_vitals_schema_is_fatal(run_main, monkeypatch, tmp_path):
     schema_file = tmp_path / "vitals.schema.json"
     schema_file.write_text("not json")
@@ -321,3 +317,78 @@ def test_limit_alarms_work_without_a_model(run_main):
 def test_shutdown_is_not_reported_as_a_degraded_model(run_main):
     mqtt = run_main(model_loaded=True, scorer=_ok_scorer(), before_loop=_start_alarms)
     assert "ANALYTICS_DEGRADED" not in [condition for _, condition in _alarm_events(mqtt)]
+
+
+# ── ADR-004: a risk path failure never stops the limit alarms ──────────────
+
+
+def _deliver_critical(count):
+    """Start the alarms, then send ``count`` fresh critical samples."""
+
+    def deliver(mqtt):
+        vitals = _start_alarms(mqtt)[Config.MQTT_TOPIC_VITALS]
+        now = int(time.time() * 1000)
+        for i in range(count):
+            vitals(json.dumps({**_SCENARIOS["critical"], "timestamp": now + i}))
+
+    return deliver
+
+
+def _assert_limit_alarms_and_degraded(mqtt):
+    events = _alarm_events(mqtt)
+    assert ("RAISED", "ANALYTICS_DEGRADED") in events
+    assert {("RAISED", "HR_HIGH"), ("RAISED", "SPO2_LOW"), ("RAISED", "BP_SYS_LOW")} <= set(events)
+    assert _published(mqtt, Config.MQTT_TOPIC_PREDICTIONS) == []
+
+
+def test_scorer_crash_keeps_limit_alarms(run_main):
+    scorer = MagicMock()
+    scorer.score.side_effect = RuntimeError("LiteRT invoke failed")
+
+    mqtt = run_main(model_loaded=True, scorer=scorer, before_loop=_deliver_critical(6))
+
+    scorer.score.assert_called()
+    _assert_limit_alarms_and_degraded(mqtt)
+    status = [json.loads(p)["status"] for p in _published(mqtt, Config.MQTT_TOPIC_STATUS)]
+    assert status == ["degraded"]
+
+
+def test_missing_prediction_schemas_keep_limit_alarms(run_main, monkeypatch, tmp_path):
+    monkeypatch.setenv("MEDTECH_PREDICTIONS_SCHEMA_DIR", str(tmp_path))
+
+    mqtt = run_main(model_loaded=True, scorer=_ok_scorer(), before_loop=_deliver_critical(6))
+
+    _assert_limit_alarms_and_degraded(mqtt)
+    # No schema to validate a status against: nothing is sent, and no last will is set.
+    assert _published(mqtt, Config.MQTT_TOPIC_STATUS) == []
+    mqtt.set_last_will.assert_not_called()
+
+
+def test_inference_import_failure_keeps_limit_alarms(run_main, monkeypatch):
+    error = ImportError("numpy ABI mismatch")
+    monkeypatch.setattr("src.__main__._INFERENCE_IMPORT_ERROR", error)
+
+    mqtt = run_main(model_loaded=True, before_loop=_deliver_critical(6))
+
+    _assert_limit_alarms_and_degraded(mqtt)
+    status = [json.loads(p)["status"] for p in _published(mqtt, Config.MQTT_TOPIC_STATUS)]
+    assert status == ["degraded"]
+
+
+def test_model_load_exception_keeps_limit_alarms(run_main):
+    mqtt = run_main(
+        model_loaded=False, model_error=OSError("corrupt model"), before_loop=_deliver_critical(6)
+    )
+    _assert_limit_alarms_and_degraded(mqtt)
+
+
+def test_alarm_failure_does_not_stop_the_risk(run_main):
+    def break_alarms(mqtt):
+        with patch("src.alarms.service.AlarmService.on_vital", side_effect=RuntimeError("boom")):
+            for ts in range(5):
+                vital = {**_SCENARIOS["healthy"], "timestamp": ts}
+                mqtt.subscribe.call_args.args[1](json.dumps(vital))
+
+    mqtt = run_main(model_loaded=True, scorer=_ok_scorer(), before_loop=break_alarms)
+    predictions = [json.loads(p) for p in _published(mqtt, Config.MQTT_TOPIC_PREDICTIONS)]
+    assert [p["patient_id"] for p in predictions].count("demo-healthy-001") == 1
