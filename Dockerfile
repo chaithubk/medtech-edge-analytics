@@ -12,10 +12,8 @@ ENV PYTHONDONTWRITEBYTECODE=1
 
 WORKDIR /app
 
-# Install system dependencies
+# mosquitto_sub, for the smoke test
 RUN apt-get update && apt-get install -y \
-    libopenblas-dev \
-    liblapack-dev \
     mosquitto-clients \
     --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
