@@ -14,7 +14,7 @@ Start with [model-history.md](model-history.md): it explains the steps and lists
 6. `src/evaluate_model.py` scores the exported file on 5,000 generated patients, to check that the export works.
 7. The model is copied to `models/sepsis_model.tflite`, and the version is added to `models/history.json` and `docs/model-history.md`.
 
-Training dependencies live in `requirements-train.txt` (TensorFlow, NumPy 2), separate from the runtime's `requirements.txt` (numpy<2, no TensorFlow).
+Training dependencies live in `requirements-train.txt` (TensorFlow, NumPy 2), separate from the runtime's `requirements.txt` (no TensorFlow; numpy<2 on Python 3.12, as on the device, and NumPy 2 in the Python 3.14 image).
 
 ## Synthea is not a training source
 

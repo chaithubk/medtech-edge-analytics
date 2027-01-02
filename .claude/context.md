@@ -5,7 +5,7 @@
 **Name**: MedTech Edge Analytics  
 **Repository**: chaithubk/medtech-edge-analytics  
 **Owner**: krishna chaithanya balakavi  
-**Tech Stack**: Python 3.11, LiteRT, Paho MQTT, NumPy  
+**Tech Stack**: Python 3.12 (device) and 3.14 (container image), LiteRT, Paho MQTT, NumPy  
 
 ## Business Context
 
@@ -68,7 +68,7 @@
 - Vitals arrive every 10 seconds (consistent cadence)
 - Model is generated and updated by repository CI retraining pipeline
 - MQTT broker is available at localhost:1883
-- Python 3.11+ with NumPy, LiteRT (`ai-edge-litert`)
+- Python 3.12+ with NumPy, LiteRT (`ai-edge-litert`)
 - <100ms latency is acceptable for clinical workflows
 
 ## Constraints
