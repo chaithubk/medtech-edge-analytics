@@ -164,6 +164,21 @@ jobs:
         with:
           image: medtech-edge-analytics:ci
 
+      # The same step as in release.yml, so a broken SBOM fails here first.
+      - name: Generate the SBOM
+        uses: ./.github/actions/generate-sbom
+        with:
+          image: docker:medtech-edge-analytics:ci
+          output: ${{ runner.temp }}/medtech-edge-analytics-ci.spdx.json
+
+      - name: Upload the SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/medtech-edge-analytics-ci.spdx.json
+          if-no-files-found: error
+          retention-days: 14
+
   # Aggregate gate: the single required check for the main ruleset. Lists every
   # job in this workflow; skipped jobs count as passed, failed/cancelled do not.
   ci-status:

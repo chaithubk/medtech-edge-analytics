@@ -46,6 +46,12 @@ docker build -t medtech-edge-analytics .
 docker run --rm medtech-edge-analytics
 ```
 
+## SBOM
+
+Each GitHub release has `medtech-edge-analytics-<version>.spdx.json` attached: an SPDX 2.2 list of every package
+in the image, with the image digest. `.github/actions/generate-sbom` writes it, and CI runs the same
+action on every pull request (artifact `sbom`).
+
 ## Model Documentation
 
 Detailed model-card and artifact guidance is available in `models/README.md`.
