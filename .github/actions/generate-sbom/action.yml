@@ -45,7 +45,16 @@ runs:
         IMAGE: ${{ inputs.image }}
         OUTPUT: ${{ inputs.output }}
         SYFT_CHECK_FOR_APP_UPDATE: "false"
-      run: '"${RUNNER_TEMP}/syft" scan "${IMAGE}" -o "spdx-json@2.2=${OUTPUT}"'
+      run: |
+        set -euo pipefail
+        "${RUNNER_TEMP}/syft" scan "${IMAGE}" -o "spdx-json@2.2=${RUNNER_TEMP}/full.spdx.json"
+        # Syft also lists every file of every package, which is 90% of the size. Packages,
+        # versions, licenses and dependencies stay: that is what audits and scanners use.
+        jq 'del(.files)
+          | .packages |= map(del(.packageVerificationCode, .licenseInfoFromFiles) | .filesAnalyzed = false)
+          | .relationships |= map(select([.spdxElementId, .relatedSpdxElement]
+              | any(startswith("SPDXRef-File-")) | not))' \
+          "${RUNNER_TEMP}/full.spdx.json" > "${OUTPUT}"
 
     - name: Check the SBOM
       shell: bash
