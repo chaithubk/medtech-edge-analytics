@@ -1,7 +1,8 @@
 name: Release
 
 # Pushes the versioned image to GHCR and smoke-tests it. Only then tags main, publishes
-# the GitHub release (changelog grouped by Conventional Commit type) and moves :latest.
+# the GitHub release (changelog grouped by Conventional Commit type, SPDX SBOM attached)
+# and moves :latest.
 # The platform repo picks up the new image through its own CD workflow.
 on:
   workflow_dispatch:
@@ -297,6 +298,22 @@ jobs:
           image: ${{ env.IMAGE }}:${{ needs.plan.outputs.new_version }}
           registry-token: ${{ secrets.GITHUB_TOKEN }}
 
+      # Before the release job, so there is no release without an SBOM. Reads the
+      # published image, so the SBOM names its registry digest.
+      - name: Generate the SBOM
+        uses: ./.github/actions/generate-sbom
+        with:
+          image: registry:${{ env.IMAGE }}:${{ needs.plan.outputs.new_version }}
+          output: ${{ runner.temp }}/${{ github.event.repository.name }}-${{ needs.plan.outputs.new_version }}.spdx.json
+
+      - name: Upload the SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-sbom
+          path: ${{ runner.temp }}/${{ github.event.repository.name }}-${{ needs.plan.outputs.new_version }}.spdx.json
+          retention-days: 30
+          if-no-files-found: error
+
   release:
     name: Create GitHub release
     needs: [plan, publish-image, release-verification]
@@ -321,6 +338,13 @@ jobs:
           name: release-changelog
           path: ${{ runner.temp }}
 
+      - name: Download the SBOM
+        if: ${{ !inputs.prerelease }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-sbom
+          path: ${{ runner.temp }}
+
       - name: Create and push release tag
         env:
           NEW_VERSION: ${{ needs.plan.outputs.new_version }}
@@ -336,18 +360,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NEW_VERSION: ${{ needs.plan.outputs.new_version }}
           CHANGELOG_FILE: ${{ runner.temp }}/changelog.md
+          SBOM_FILE: ${{ runner.temp }}/${{ github.event.repository.name }}-${{ needs.plan.outputs.new_version }}.spdx.json
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
           prerelease_flag=()
+          assets=()
+          # A pre-release has no image, so it has no SBOM.
           if [[ "$PRERELEASE" == 'true' ]]; then
             prerelease_flag+=(--prerelease)
+          else
+            assets+=("$SBOM_FILE")
           fi
 
           gh release create "$NEW_VERSION" \
             --title "Release $NEW_VERSION" \
             --notes-file "$CHANGELOG_FILE" \
-            "${prerelease_flag[@]}"
+            "${prerelease_flag[@]}" \
+            "${assets[@]}"
 
       - name: Log in to GHCR
         if: ${{ !inputs.prerelease }}

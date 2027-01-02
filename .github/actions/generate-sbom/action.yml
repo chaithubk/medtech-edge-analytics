@@ -1,0 +1,61 @@
+name: Generate SBOM
+description: >-
+  Write an SPDX 2.2 SBOM of a container image and fail when it does not list
+  ai-edge-litert and paho-mqtt.
+
+inputs:
+  image:
+    required: true
+    description: >
+      Image to scan, with a Syft source prefix: "docker:" for an image on this runner,
+      "registry:" for a published one. The caller must already be logged in to the registry.
+  output:
+    required: true
+    description: Path of the SBOM file to write.
+  syft-version:
+    required: false
+    default: "1.58.0"
+    description: Syft release to install.
+  syft-sha256:
+    required: false
+    default: "8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8"
+    description: SHA-256 of the linux_amd64 tarball for that release.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Syft
+      shell: bash
+      env:
+        VERSION: ${{ inputs.syft-version }}
+        SHA256: ${{ inputs.syft-sha256 }}
+      run: |
+        set -euo pipefail
+        tarball="syft_${VERSION}_linux_amd64.tar.gz"
+        curl -fsSL --retry 3 -o "${RUNNER_TEMP}/${tarball}" \
+          "https://github.com/anchore/syft/releases/download/v${VERSION}/${tarball}"
+        echo "${SHA256}  ${RUNNER_TEMP}/${tarball}" | sha256sum --check --strict -
+        tar -xzf "${RUNNER_TEMP}/${tarball}" -C "${RUNNER_TEMP}" syft
+
+    # SPDX 2.2 is the platform's SBOM format (medtech-device-os ADR-005). Syft
+    # writes 2.3 unless told otherwise.
+    - name: Generate the SBOM
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        OUTPUT: ${{ inputs.output }}
+        SYFT_CHECK_FOR_APP_UPDATE: "false"
+      run: '"${RUNNER_TEMP}/syft" scan "${IMAGE}" -o "spdx-json@2.2=${OUTPUT}"'
+
+    - name: Check the SBOM
+      shell: bash
+      env:
+        OUTPUT: ${{ inputs.output }}
+      run: |
+        set -euo pipefail
+        jq -e '.spdxVersion == "SPDX-2.2"
+          and ([.packages[].name] | contains(["ai-edge-litert", "paho-mqtt"]))' "$OUTPUT" >/dev/null || {
+          echo "::error::The SBOM is not SPDX 2.2 or does not list ai-edge-litert and paho-mqtt"
+          exit 1
+        }
+        echo "$(jq '.packages | length' "$OUTPUT") packages listed"
