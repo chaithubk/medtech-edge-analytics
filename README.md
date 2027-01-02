@@ -17,7 +17,7 @@ flowchart LR
 
 ## Quick start
 
-Needs Python 3.10+.
+Needs Python 3.12+.
 
 ```bash
 python -m venv .venv
