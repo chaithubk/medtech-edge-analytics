@@ -1,0 +1,47 @@
+name: Lint workflows
+description: >-
+  Run actionlint (with shellcheck) on every workflow and fail when a third-party
+  action is not pinned to a full commit SHA.
+
+inputs:
+  actionlint-version:
+    description: actionlint release to install.
+    required: false
+    default: "1.7.7"
+  actionlint-sha256:
+    description: SHA-256 of the linux_amd64 tarball for that release.
+    required: false
+    default: "023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757"
+
+runs:
+  using: composite
+  steps:
+    - name: Install actionlint
+      shell: bash
+      env:
+        VERSION: ${{ inputs.actionlint-version }}
+        SHA256: ${{ inputs.actionlint-sha256 }}
+      run: |
+        set -euo pipefail
+        tarball="actionlint_${VERSION}_linux_amd64.tar.gz"
+        curl -fsSL --retry 3 -o "${RUNNER_TEMP}/${tarball}" \
+          "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/${tarball}"
+        echo "${SHA256}  ${RUNNER_TEMP}/${tarball}" | sha256sum --check --strict -
+        tar -xzf "${RUNNER_TEMP}/${tarball}" -C "${RUNNER_TEMP}" actionlint
+        echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
+
+    - name: Run actionlint
+      shell: bash
+      run: actionlint -color
+
+    - name: Require actions pinned to a commit SHA
+      shell: bash
+      run: |
+        set -euo pipefail
+        # A tag can be moved to other code; keep the version in a trailing comment for Dependabot.
+        if grep -rnE '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*[^.[:space:]]' .github --include='*.yml' \
+            | grep -vE 'uses:[[:space:]]*[^@[:space:]]+@[0-9a-f]{40}([[:space:]]|$)'; then
+          echo "::error::Pin the actions above to a full commit SHA, with the version as a comment"
+          exit 1
+        fi
+        echo "All actions are pinned to a commit SHA"
