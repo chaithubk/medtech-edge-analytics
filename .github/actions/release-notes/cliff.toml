@@ -1,0 +1,61 @@
+# Release notes layout: Keep a Changelog sections filled from Conventional Commits.
+# Same file in every medtech repo that builds its notes from commits. Change them together.
+# https://git-cliff.org/docs/configuration
+
+[changelog]
+body = """
+{%- set repo_url = get_env(name="GITHUB_SERVER_URL", default="https://github.com") ~ "/" ~ get_env(name="GITHUB_REPOSITORY") -%}
+{%- set details = get_env(name="RELEASE_DETAILS", default="") -%}
+## {{ version }} - {{ timestamp | date(format="%Y-%m-%d") }}
+{% if details %}
+{{ details | trim }}
+{% endif %}
+{%- set breaking = commits | filter(attribute="breaking", value=true) %}
+{%- if breaking | length > 0 %}
+### Breaking changes
+
+{% for commit in breaking -%}
+- {{ self::entry(commit=commit, repo_url=repo_url) }}
+{%- if commit.breaking_description != commit.message %}
+{{ commit.breaking_description | trim | replace(from="\n", to=" ") }}
+{%- endif %}
+{% endfor %}
+{%- endif %}
+{%- for group, group_commits in commits | filter(attribute="breaking", value=false) | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+
+{% for commit in group_commits -%}
+- {{ self::entry(commit=commit, repo_url=repo_url) }}
+{% endfor %}
+{%- endfor %}
+{%- if previous.version %}
+**Full changelog:** [{{ previous.version }}...{{ version }}]({{ repo_url }}/compare/{{ previous.version }}...{{ version }})
+{% endif %}
+{%- macro entry(commit, repo_url) -%}
+{% if commit.scope %}**{{ commit.scope }}:** {% endif %}{{ commit.message | split(pat="\n") | first | trim }} ([{{ commit.id | truncate(length=7, end="") }}]({{ repo_url }}/commit/{{ commit.id }}))
+{%- endmacro entry -%}
+"""
+trim = true
+
+[git]
+conventional_commits = true
+# A commit that breaks the format is listed under "Other", never dropped.
+filter_unconventional = false
+# Release candidates do not end a range: a final release lists everything since the last one.
+tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+$'
+sort_commits = "newest"
+# First match wins. The number in the comment sets the section order and is not printed.
+commit_parsers = [
+  { message = '^Merge (pull request|branch|remote-tracking branch) ', skip = true },
+  { message = '^[a-z]+\(deps[^)]*\)', group = "<!-- 5 -->Dependencies" },
+  { message = '^(build|chore|ci)(\([^)]*\))?: bump ', group = "<!-- 5 -->Dependencies" },
+  { message = '^(feat|fix|perf|refactor)\(security\)', group = "<!-- 4 -->Security" },
+  # Pipeline and test fixes do not change what is shipped.
+  { message = '^(feat|fix|perf|refactor)\((ci|cd|test|tests|e2e|smoke)\)', group = "<!-- 7 -->Maintenance" },
+  { message = '^feat', group = "<!-- 1 -->Added" },
+  { message = '^(perf|refactor|revert)', group = "<!-- 2 -->Changed" },
+  { message = '^fix', group = "<!-- 3 -->Fixed" },
+  { message = '^docs', group = "<!-- 6 -->Documentation" },
+  { message = '^(build|chore|ci|style|test)', group = "<!-- 7 -->Maintenance" },
+  { message = '.*', group = "<!-- 8 -->Other" },
+]
