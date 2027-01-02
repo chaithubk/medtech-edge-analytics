@@ -31,6 +31,8 @@ The sepsis model never saw a patient without a heartbeat, so no risk score is pu
 
 Technical alarms (`VITALS_STALE`, `VITALS_REJECTED`, `ANALYTICS_DEGRADED`) have no limit. The service reports whether the condition is present.
 
+`ANALYTICS_DEGRADED` is present while the service publishes no risk: the prediction schemas are missing, numpy or LiteRT cannot be imported, the model does not load, scoring fails, or the sample is outside the model's range. Limit alarms keep running in all of these cases, and stop only if the vitals schema, the alarm schemas or the rules cannot be loaded ([ADR-004](adr/ADR-004-alarms-independent-of-risk-path.md)).
+
 ## States
 
 | State | Meaning |

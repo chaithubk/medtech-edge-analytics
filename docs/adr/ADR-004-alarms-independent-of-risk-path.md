@@ -7,6 +7,7 @@
 | **Status** | Accepted |
 | **Date** | 2027-01-02 |
 | **Affected Repos** | `medtech-edge-analytics` |
+| **Related** | [ADR-003](ADR-003-on-device-tflite-inference.md), [PRD-003 FR-003](../prd/PRD-003-edge-analytics.md), [alarm rules](../alert-debouncing-logic.md) |
 
 ---
 
@@ -38,7 +39,9 @@ Keep one process, and isolate the risk path inside it:
    untouched.
 4. Without prediction schemas no status can be validated, so nothing is sent on
    `medtech/predictions/status` and no last will is set. `ANALYTICS_DEGRADED` carries the
-   state instead.
+   state instead. A stale retained `ok` cannot remain from the previous run: that run ended
+   with `degraded`, either on shutdown or through its last will, and the device broker keeps
+   no retained messages across its own restart (`persistence false`).
 
 ## Alternatives
 
@@ -56,8 +59,8 @@ Keep one process, and isolate the risk path inside it:
   BP alarms are still raised.
 - Samples that the scoring window drops (out of order within the freshness limit) now reach
   the alarm engine. The engine already ignores stale and repeated samples.
-- PRD-003 FR-003 asks the service to exit on a bad model. That would stop the alarms, so a
-  bad model degrades the risk output instead.
+- PRD-003 FR-003 asked the service to exit on a bad model, which would also stop the alarms.
+  FR-003 now requires the degraded behaviour above.
 
 ## Residual risk
 
@@ -65,4 +68,7 @@ Keep one process, and isolate the risk path inside it:
   after 5 s (`Restart=on-failure`, `RestartSec=5s` in device-os).
 - A hang inside `invoke()` blocks the MQTT callback thread, so no sample reaches the alarms,
   while the main loop keeps feeding the systemd watchdog. The watchdog does not catch this
-  case today. Either alternative above closes it.
+  case today, and consumers see only that `medtech/alarms/state` stops arriving. Either
+  alternative above closes it.
+- No device scenario yet stops inference alone on a running image; the evidence is the unit
+  tests above.

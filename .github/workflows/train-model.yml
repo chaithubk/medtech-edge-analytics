@@ -74,6 +74,11 @@ jobs:
       - name: Check the model against the service
         run: pytest tests/test_model_runtime_contract.py tests/test_train_pipeline.py --no-cov
 
+      # tests/test_score_parity.py compares every CI Python version with these scores.
+      - name: Store the scores of the new model
+        if: steps.train.outputs.version != ''
+        run: python scripts/score_windows.py --write
+
       - name: Publish the model history
         run: cat docs/model-history.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -111,7 +116,7 @@ jobs:
           $(python src/train_pipeline.py --compare)
 
           ## Changes Made
-          - \`models/sepsis_model.tflite\`, \`models/history.json\`, \`docs/model-history.md\`
+          - \`models/sepsis_model.tflite\`, \`models/history.json\`, \`docs/model-history.md\`, \`tests/fixtures/score_expected.json\`
 
           ## Testing & Verification
           - \`pytest tests/test_model_runtime_contract.py tests/test_train_pipeline.py --no-cov\`: passed in [this run]($RUN)
@@ -130,6 +135,7 @@ jobs:
             models/sepsis_model.tflite
             models/history.json
             docs/model-history.md
+            tests/fixtures/score_expected.json
           commit-message: "chore(model): update sepsis model to v${{ steps.train.outputs.version }}"
           title: "chore(model): update sepsis model to v${{ steps.train.outputs.version }}"
           body-path: artifacts/pull-request.md

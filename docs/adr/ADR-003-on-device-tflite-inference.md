@@ -11,6 +11,7 @@
 | **Amended** | 2026-12-20: the runtime is LiteRT (`ai_edge_litert`), the supported successor to TFLite; the `.tflite` model format is unchanged. The device build runs the builtin kernels without XNNPACK, and hosts use the same resolver. See [device-os ADR-007](https://github.com/chaithubk/medtech-device-os/blob/main/docs/adr/ADR-007-litert-device-runtime.md). |
 | **Amended** | 2026-12-24: statements about latency evidence, CI model validation and model version logging corrected to match the code. The service raises no alarm conditions today, so "alarm path" below means the intended design. The decision is unchanged. See [PRD-003](../prd/PRD-003-edge-analytics.md) for status per requirement. |
 | **Amended** | 2026-12-25: board names removed; hardware choices are kept in medtech-device-os. The decision is unchanged. |
+| **Amended** | 2027-01-02: the service now raises limit alarms and `SEPSIS_RISK_HIGH` (`src/alarms/`), so the 2026-12-24 note that it raises no alarm conditions no longer holds. Limit alarms do not depend on inference: see [ADR-004](ADR-004-alarms-independent-of-risk-path.md). The decision is unchanged. |
 
 ---
 
