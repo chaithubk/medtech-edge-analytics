@@ -1,8 +1,8 @@
 name: Update Telemetry Contract
 
+# Pins a contract tag in contracts/contract-pin.json and opens the update PR.
+# Called by contract-drift-check.yml (which owns the release dispatch) or run by hand.
 on:
-  repository_dispatch:
-    types: [contract-release-published]
   workflow_dispatch:
     inputs:
       tag:
@@ -10,7 +10,7 @@ on:
           Contract repo tag to pin (e.g. v2.1.0).
           Leave blank to use the latest published tag automatically.
         required: false
-        default: ''
+        default: ""
   workflow_call:
     inputs:
       tag:
@@ -19,23 +19,29 @@ on:
         type: string
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+concurrency:
+  group: vendor-telemetry-contract
+  cancel-in-progress: false
 
 jobs:
   vendor:
     name: Open contract update PR
-    runs-on: ubuntu-latest
-
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write      # push the update branch
+      pull-requests: write # open or edit the update PR
     steps:
+      # Credentials stay on the checkout: this job pushes the update branch.
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Set up Python environment
+        uses: ./.github/actions/setup-python-env
         with:
-          python-version: '3.11'
+          pip-cache: "false"
 
       - name: Resolve target tag and commit SHA
         id: tag
@@ -61,9 +67,11 @@ jobs:
           echo "Pinning contract at tag: ${TAG} (commit: ${COMMIT})"
 
       - name: Download the manifest of the target release
+        env:
+          COMMIT: ${{ steps.tag.outputs.commit }}
         run: |
           curl -fsSL --retry 4 -o "$RUNNER_TEMP/manifest.yml" \
-            "https://raw.githubusercontent.com/chaithubk/medtech-telemetry-contract/${{ steps.tag.outputs.commit }}/schemas/vitals/vitals.schema-manifest.yml" \
+            "https://raw.githubusercontent.com/chaithubk/medtech-telemetry-contract/${COMMIT}/schemas/vitals/vitals.schema-manifest.yml" \
             || echo "::warning::Manifest not found upstream; compatibility class is unknown."
 
       - name: Read compatibility class from manifest
@@ -74,23 +82,28 @@ jobs:
           echo "Compatibility class: ${COMPAT_CLASS}"
 
       - name: Write normalized contract pin metadata
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          COMMIT: ${{ steps.tag.outputs.commit }}
         run: |
           python3 scripts/contract_ci/write_contract_pin.py \
-            --tag "${{ steps.tag.outputs.tag }}" \
-            --commit "${{ steps.tag.outputs.commit }}" \
+            --tag "${TAG}" \
+            --commit "${COMMIT}" \
             --manifest "$RUNNER_TEMP/manifest.yml"
           python3 scripts/contract_schemas.py --update-hashes
 
       - name: Vendor shared version helper (no-op until the tag ships helpers/)
         env:
           GH_TOKEN: ${{ secrets.CD_PAT || secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          bash .github/scripts/contract_helper_sync.sh fetch "${{ steps.tag.outputs.tag }}" src/utils/contract_compat.py tests/vectors/version-compat.json
+          bash .github/scripts/contract_helper_sync.sh fetch "${TAG}" src/utils/contract_compat.py tests/vectors/version-compat.json
 
       - name: Check for changes
         id: diff
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          TAG="${{ steps.tag.outputs.tag }}"
           if git diff --quiet; then
             echo "No changes – already at ${TAG}."
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
@@ -101,10 +114,7 @@ jobs:
       - name: Create update branch and open PR
         if: steps.diff.outputs.has_changes == 'true'
         run: |
-          TAG="${{ steps.tag.outputs.tag }}"
-          COMMIT="${{ steps.tag.outputs.commit }}"
           OLD_COMMIT=$(git show HEAD:contracts/contract-pin.json | jq -r .commit_sha)
-          COMPAT="${{ steps.compat.outputs.compat_class }}"
           BRANCH="chore/vendor-telemetry-contract-${TAG}"
 
           git config user.name  "github-actions[bot]"
@@ -187,3 +197,6 @@ jobs:
           # PRs opened with GITHUB_TOKEN do not start pull_request workflows, so the required
           # CI Status check would never run. CD_PAT (same secret as publisher and UI) fixes that.
           GH_TOKEN: ${{ secrets.CD_PAT || secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          COMMIT: ${{ steps.tag.outputs.commit }}
+          COMPAT: ${{ steps.compat.outputs.compat_class }}

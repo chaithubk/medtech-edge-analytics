@@ -17,8 +17,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: train-model-${{ github.ref }}
@@ -29,21 +28,22 @@ env:
 
 jobs:
   train:
-    runs-on: ubuntu-latest
+    name: Train and propose model
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: write      # push the model update branch
+      pull-requests: write # open the model update PR
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Python 3.11
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Set up Python environment
+        uses: ./.github/actions/setup-python-env
         with:
-          python-version: '3.11'
-          cache: 'pip'
-
-      - name: Install training dependencies
-        run: pip install -r requirements-train.txt pytest pytest-cov
+          requirements: requirements-train.txt
+          packages: pytest pytest-cov
 
       - name: Download the training set
         run: |

@@ -1,29 +1,37 @@
 name: Contract Drift Check
 
+# Entry point for contract updates: a contract release dispatch, the weekly
+# fallback schedule or a manual run. When the pin is behind, it calls
+# vendor-telemetry-contract.yml to open the update PR.
 on:
   repository_dispatch:
     types: [contract-release-published]
   schedule:
-    # Fallback only; primary trigger is release-driven dispatch
-    - cron: '0 8 * * 1'
-  workflow_dispatch: {}
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+concurrency:
+  group: contract-drift-check
+  cancel-in-progress: false
 
 jobs:
   resolve:
     name: Resolve target contract tag
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       drift: ${{ steps.compare.outputs.drift }}
       pinned: ${{ steps.pinned.outputs.version }}
       latest: ${{ steps.latest.outputs.latest }}
       target: ${{ steps.target.outputs.tag }}
-
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Read pinned contract version
         id: pinned
@@ -32,7 +40,7 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "Pinned contract version: ${VERSION}"
 
-      - name: Fetch latest tag from contract repo
+      - name: Fetch latest contract tag
         id: latest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -85,16 +93,22 @@ jobs:
     with:
       tag: ${{ needs.resolve.outputs.target }}
     secrets: inherit
+    permissions:
+      contents: write
+      pull-requests: write
 
   helper-drift:
     name: Verify shared version helper
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Compare helper and vectors with the pinned contract tag (no-op until it ships helpers/)
+      - name: Compare helper and vectors with the pinned contract tag
+        # No-op until the pinned tag ships helpers/.
         env:
           GH_TOKEN: ${{ secrets.CD_PAT || github.token }}
         run: |

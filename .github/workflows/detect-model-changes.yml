@@ -1,86 +1,101 @@
-name: Detect Model Regeneration Needs
+name: Detect Model Changes
 
+# Labels and comments on PRs whose training-code changes mean the model must be
+# regenerated after merge. Informational only; not part of CI Status.
 on:
   pull_request:
     paths:
-      - 'src/train_and_convert.py'
-      - '.github/workflows/detect-model-changes.yml'
+      - "src/train_and_convert.py"
+      - ".github/workflows/detect-model-changes.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: detect-model-changes-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   check-model-changes:
-    runs-on: ubuntu-latest
+    name: Check model-affecting changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
-      pull-requests: write
-    
+      contents: read
+      pull-requests: write # label and comment on the PR
     steps:
-      - name: Checkout code
+      - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Set up Python environment
+        uses: ./.github/actions/setup-python-env
         with:
-          python-version: '3.11'
+          pip-cache: "false"
 
       - name: Check for model-affecting changes
         id: check
         env:
           BASE_BRANCH: origin/${{ github.base_ref }}
           HEAD_BRANCH: HEAD
-        run: |
-          bash .github/scripts/detect_model_changes.sh "$BASE_BRANCH" "$HEAD_BRANCH"
+        run: bash .github/scripts/detect_model_changes.sh "$BASE_BRANCH" "$HEAD_BRANCH"
 
       - name: Add label to PR
         if: steps.check.outputs.model_changed == 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            github.rest.issues.addLabels({
+            await github.rest.issues.addLabels({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
               labels: ['model-regeneration-required']
             });
-            console.log('✓ Added label: model-regeneration-required');
+            console.log('Added label: model-regeneration-required');
 
       - name: Post PR comment
         if: steps.check.outputs.model_changed == 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          MATCHED_PATTERNS: ${{ steps.check.outputs.matched_patterns }}
         with:
           script: |
-            const fs = require('fs');
-            const { execSync } = require('child_process');
-            
-            // Generate comment using the Python script
-            const patterns = '${{ steps.check.outputs.matched_patterns }}';
-            const comment = execSync(`python .github/scripts/format_model_regen_comment.py "${patterns}"`, { encoding: 'utf-8' });
-            
-            github.rest.issues.createComment({
+            const { execFileSync } = require('child_process');
+            const comment = execFileSync(
+              'python',
+              ['.github/scripts/format_model_regen_comment.py', process.env.MATCHED_PATTERNS || ''],
+              { encoding: 'utf-8' }
+            );
+            await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
               body: comment
             });
-            console.log('✓ Posted PR comment with model regeneration instructions');
+            console.log('Posted PR comment with model regeneration instructions');
 
-      - name: Summary
+      - name: Write job summary
         if: always()
+        env:
+          MODEL_CHANGED: ${{ steps.check.outputs.model_changed }}
+          MATCHED_PATTERNS: ${{ steps.check.outputs.matched_patterns }}
         run: |
-          if [ "${{ steps.check.outputs.model_changed }}" = "true" ]; then
+          if [ "$MODEL_CHANGED" = "true" ]; then
             {
-              echo "## ⚠️ Model Regeneration Needed"
+              echo "## Model regeneration needed"
               echo ""
               echo "This PR will require model regeneration after merge."
               echo ""
               echo "**Detected changes:**"
               echo "\`\`\`"
-              echo "${{ steps.check.outputs.matched_patterns }}"
+              echo "$MATCHED_PATTERNS"
               echo "\`\`\`"
             } >> "$GITHUB_STEP_SUMMARY"
           else
             {
-              echo "## ✓ No Model Regeneration Needed"
+              echo "## No model regeneration needed"
               echo ""
               echo "Changes to \`src/train_and_convert.py\` do not affect model architecture or training logic."
             } >> "$GITHUB_STEP_SUMMARY"
