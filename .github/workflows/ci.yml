@@ -1,71 +1,83 @@
 name: CI
 
+# Required check for the main ruleset: "CI Status". It always reports, and fails
+# when any job below fails or is cancelled.
 on:
-  push:
-    branches: [main, develop]
   pull_request:
-    branches: [main, develop]
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # ─────────────────────────────────────────────────────────────────────────────
-  # Static analysis & formatting
-  # ─────────────────────────────────────────────────────────────────────────────
+  workflow-lint:
+    name: Workflow lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint workflows
+        uses: ./.github/actions/lint-workflows
+
   lint:
     name: Lint
-    runs-on: ubuntu-latest
-
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
-          cache: pip
+          persist-credentials: false
 
-      - name: Install dev dependencies
-        run: pip install -r requirements-dev.txt
+      - name: Set up Python environment
+        uses: ./.github/actions/setup-python-env
+        with:
+          requirements: requirements-dev.txt
 
-      - name: Black — formatting check
+      - name: Check formatting (black)
         run: black --check src tests
 
-      - name: Flake8 — style & errors
+      - name: Lint (flake8)
         run: flake8 src tests --max-line-length=110 --count --statistics
 
-      - name: MyPy — type checking
+      - name: Type check (mypy)
         run: mypy src --ignore-missing-imports
 
-  # ─────────────────────────────────────────────────────────────────────────────
-  # Unit tests + coverage
-  # ─────────────────────────────────────────────────────────────────────────────
   test:
-    name: Test
-    runs-on: ubuntu-latest
+    name: Unit tests
     needs: lint
-
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
-          cache: pip
+          persist-credentials: false
 
-      - name: Install dev dependencies
-        run: pip install -r requirements-dev.txt
+      - name: Set up Python environment
+        uses: ./.github/actions/setup-python-env
+        with:
+          requirements: requirements-dev.txt
 
-      - name: Cache the contract schemas
+      - name: Cache contract schemas
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .contract-schemas
           key: contract-schemas-${{ hashFiles('contracts/contract-pin.json') }}
 
-      - name: Run unit tests
+      - name: Run tests with coverage
         run: pytest tests/ -v --cov=src --cov-report=xml --cov-report=term-missing --cov-fail-under=80
-        timeout-minutes: 15
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
@@ -73,78 +85,68 @@ jobs:
           files: ./coverage.xml
           fail_ci_if_error: false
 
-  # ─────────────────────────────────────────────────────────────────────────────
-  # LiteRT model export (training env: TensorFlow + NumPy 2 + LiteRT Quantizer)
-  # ─────────────────────────────────────────────────────────────────────────────
+  # LiteRT model export in the training environment (TensorFlow + NumPy 2 + LiteRT Quantizer).
   training-export:
     name: Training export
-    runs-on: ubuntu-latest
     needs: lint
-
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
-          cache: pip
+          persist-credentials: false
 
-      - name: Install training dependencies
-        run: pip install -r requirements-train.txt pytest pytest-cov
+      - name: Set up Python environment
+        uses: ./.github/actions/setup-python-env
+        with:
+          requirements: requirements-train.txt
+          packages: pytest pytest-cov
 
-      - name: Cache the contract schemas
+      - name: Cache contract schemas
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .contract-schemas
           key: contract-schemas-${{ hashFiles('contracts/contract-pin.json') }}
 
-      - name: Export golden tests
+      - name: Run export golden tests
         run: pytest tests/test_model_export.py tests/test_train_pipeline.py --no-cov
-        timeout-minutes: 15
 
-  # ─────────────────────────────────────────────────────────────────────────────
-  # SAST + dependency audit
-  # ─────────────────────────────────────────────────────────────────────────────
   security:
     name: Security scan
-    runs-on: ubuntu-latest
     needs: lint
-
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
-          cache: pip
+          persist-credentials: false
 
-      - name: Install security scanners
-        run: pip install bandit[toml] pip-audit
+      - name: Set up Python environment
+        uses: ./.github/actions/setup-python-env
+        with:
+          packages: bandit[toml] pip-audit
 
-      - name: Bandit — SAST scan
+      - name: Static security analysis (bandit)
         run: bandit -r src -ll
 
-      - name: pip-audit — dependency vulnerabilities
+      - name: Dependency audit (pip-audit)
         run: pip-audit -r requirements.txt
 
-      - name: pip-audit — training dependencies
+      - name: Dependency audit, training environment (pip-audit)
         run: pip-audit -r requirements-train.txt
 
-  # ─────────────────────────────────────────────────────────────────────────────
-  # Build image locally and run the composite smoke test
-  # ─────────────────────────────────────────────────────────────────────────────
   image-test:
     name: Image test
-    runs-on: ubuntu-latest
     needs: [lint, test]
-
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -153,23 +155,22 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          load: true
           push: false
+          load: true
           tags: medtech-edge-analytics:ci
 
-      - name: Run smoke test
+      - name: Smoke-test the image
         uses: ./.github/actions/smoke-test
         with:
           image: medtech-edge-analytics:ci
-          # No registry-token — image is already loaded on this runner
 
-  # Aggregate gate: the single required check for branch rulesets. Lists every
+  # Aggregate gate: the single required check for the main ruleset. Lists every
   # job in this workflow; skipped jobs count as passed, failed/cancelled do not.
   ci-status:
     name: CI Status
     if: always()
-    needs: [lint, test, training-export, security, image-test]
-    runs-on: ubuntu-latest
+    needs: [workflow-lint, lint, test, training-export, security, image-test]
+    runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
     steps:
