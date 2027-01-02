@@ -13,14 +13,21 @@ from src.alarms import contract as alarm_contract
 from src.alarms.engine import AlarmEngine
 from src.alarms.rules import DEFAULT_RULES_PATH, load_rules
 from src.alarms.service import AlarmService
-from src.inference.sepsis_scorer import SepsisScorer
-from src.inference.tflite_model import TFLiteModel
-from src.inference.vital_buffer import VitalBuffer, outside_model_range
 from src.mqtt import mqtt_payload, prediction_contract
 from src.mqtt.mqtt_client import MQTTClient
 from src.utils.config import Config
 from src.utils.contract_pin import PINNED_CONTRACT_VERSION
 from src.utils.logger import setup_logger
+
+# The risk path (numpy, LiteRT) is optional. If it cannot be imported, for example after a
+# runtime mismatch on the device, the limit alarms still run (docs/adr/ADR-004).
+_INFERENCE_IMPORT_ERROR: Optional[Exception] = None
+try:
+    from src.inference.sepsis_scorer import SepsisScorer
+    from src.inference.tflite_model import TFLiteModel
+    from src.inference.vital_buffer import VitalBuffer, outside_model_range
+except Exception as _exc:  # pragma: no cover - tests patch _INFERENCE_IMPORT_ERROR instead
+    _INFERENCE_IMPORT_ERROR = _exc
 
 # Scenario vital presets; "version" follows the pinned contract so a pin bump cannot strand them
 # Seconds between systemd watchdog heartbeats (unit WatchdogSec must be several times this).
@@ -106,6 +113,34 @@ def _signal_handler(sig, frame):
     _stop_event.set()
 
 
+def _load_prediction_contract(logger) -> bool:
+    """Compile the prediction and status schemas. False disables the risk output only."""
+    try:
+        prediction_dir = prediction_contract.load()
+    except Exception as exc:
+        logger.error("Risk output disabled: prediction contract unusable: %s", exc)
+        return False
+    logger.info("Prediction contract schemas loaded from: %s", prediction_dir)
+    return True
+
+
+def _load_scorer(model_path: str, logger):
+    """Return a scorer with a loaded model, or None. Never raises: the alarms must start."""
+    if _INFERENCE_IMPORT_ERROR is not None:
+        logger.error(
+            "Risk output disabled: inference runtime unavailable: %s", _INFERENCE_IMPORT_ERROR
+        )
+        return None
+    try:
+        model = TFLiteModel(model_path)
+        if model.load():
+            return SepsisScorer(model)
+        logger.error("Risk output disabled: no usable model at %s", model_path)
+    except Exception as exc:
+        logger.error("Risk output disabled: model failed to load: %s", exc)
+    return None
+
+
 def main():
     """Main entry point for edge analytics."""
     parser = argparse.ArgumentParser(description="MedTech Edge Analytics - Sepsis Detection")
@@ -154,15 +189,7 @@ def main():
         logger.error("FATAL: %s", exc)
         sys.exit(1)
 
-    # Outbound payloads are validated against the pinned prediction contract.
-    try:
-        prediction_dir = prediction_contract.load()
-        logger.info("Prediction contract schemas loaded from: %s", prediction_dir)
-    except FileNotFoundError as exc:
-        logger.error("FATAL: %s", exc)
-        sys.exit(1)
-
-    # Alarms need their schemas and a complete rule set.
+    # Limit alarms need the alarm schemas and a complete rule set: still fatal.
     try:
         alarm_contract.load()
         limits, technical = load_rules(Config.ALARM_RULES_PATH or DEFAULT_RULES_PATH)
@@ -170,28 +197,24 @@ def main():
         logger.error("FATAL: %s", exc)
         sys.exit(1)
 
-    # Load LiteRT model
-    model = TFLiteModel(args.model_path)
-    if not model.load():
-        logger.warning(
-            "Failed to load model from %s - running in degraded mode "
-            "(predictions will be neutral 50%%)",
-            args.model_path,
-        )
+    # From here on a failure withdraws the sepsis risk only; the limit alarms keep running
+    # and report it as ANALYTICS_DEGRADED (docs/adr/ADR-004).
+    predictions_ok = _load_prediction_contract(logger)
+    scorer = _load_scorer(args.model_path, logger)
+    risk_ok = predictions_ok and scorer is not None
+    if scorer is not None:
+        buffer = VitalBuffer(size=Config.BUFFER_SIZE, max_gap_s=Config.MAX_VITAL_GAP_S)
+        recent = VitalBuffer(size=_FILTER_SAMPLES, max_gap_s=Config.MAX_VITAL_GAP_S)
 
-    # Create pipeline components
-    buffer = VitalBuffer(size=Config.BUFFER_SIZE, max_gap_s=Config.MAX_VITAL_GAP_S)
-    recent = VitalBuffer(size=_FILTER_SAMPLES, max_gap_s=Config.MAX_VITAL_GAP_S)
-    scorer = SepsisScorer(model)
     mqtt_client = MQTTClient(args.mqtt_broker, args.mqtt_port, client_id="medtech-edge")
     alarms = AlarmService(
         AlarmEngine(limits, technical, PINNED_CONTRACT_VERSION, max_gap_s=Config.MAX_VITAL_GAP_S),
         mqtt_client,
         stale_after_s=Config.VITALS_STALE_AFTER_S,
-        degraded=not model.is_loaded(),
+        degraded=not risk_ok,
     )
     # "current" is what this service last decided, "published" what the broker last accepted.
-    status_state: dict = {"current": "ok" if model.is_loaded() else "degraded", "published": None}
+    status_state: dict = {"current": "ok" if risk_ok else "degraded", "published": None}
     shutting_down = threading.Event()
 
     def build_status(status: str) -> str:
@@ -204,7 +227,8 @@ def main():
         status_state["current"] = status
         if not shutting_down.is_set():
             alarms.set_degraded(status == "degraded")
-        if status_state["published"] == status:
+        # Without the contract no status can be validated; ANALYTICS_DEGRADED reports it.
+        if not predictions_ok or status_state["published"] == status:
             return
         if mqtt_client.publish(
             Config.MQTT_TOPIC_STATUS, build_status(status), retain=True, wait_s=wait_s
@@ -221,53 +245,65 @@ def main():
         """Handle incoming vital sign message."""
         try:
             logger.debug("Received vital payload: %s", payload_str)
-            try:
-                vital = mqtt_payload.parse_vital(payload_str)
-            except ValueError as exc:
-                logger.warning("Vital parsing error: %s", exc)
-                alarms.on_vital_rejected()
-                return
-            logger.debug("Parsed vital data: %s", vital)
-            if not recent.add_vital(vital):
-                return
-            # Limit alarms use the unfiltered sample and do not depend on the model.
-            alarms.on_vital(vital)
-            if not recent.is_full():
-                return
-            sample = recent.median_sample()
-            unusable = outside_model_range(sample)
-            if unusable:
-                # For example a stopped heart. A sepsis risk would be meaningless, or falsely low.
-                publish_status("degraded")
-                logger.warning("Prediction suppressed: outside the model's range: %s", unusable)
-                return
-            if not buffer.add_vital(sample):
-                return
-            result = scorer.score(buffer)
-            if scorer.degraded:
-                # Fail safe: never publish a placeholder risk score as a real prediction.
-                publish_status("degraded")
-                logger.error(
-                    "Prediction suppressed: scorer degraded (model unavailable or inference failed)"
-                )
-                return
-            try:
-                prediction_json = prediction_contract.build_prediction(result, vital)
-            except prediction_contract.PredictionContractError as exc:
-                publish_status("degraded")
-                logger.error("Prediction suppressed: %s", exc)
-                return
-            publish_status("ok")
-            mqtt_client.publish(Config.MQTT_TOPIC_PREDICTIONS, prediction_json)
-            alarms.on_risk_score(result["risk_score"], vital)
-            logger.info(
-                "Prediction: risk=%.1f%% (%s) latency=%.1fms",
-                result["risk_score"],
-                result["risk_level"],
-                result["model_latency_ms"],
-            )
+            vital = mqtt_payload.parse_vital(payload_str)
+        except ValueError as exc:
+            logger.warning("Vital parsing error: %s", exc)
+            alarms.on_vital_rejected()
+            return
         except Exception as exc:
             logger.error("Processing error: %s", exc)
+            return
+        logger.debug("Parsed vital data: %s", vital)
+        # Limit alarms first, on the unfiltered sample. Nothing in the risk path can stop them.
+        try:
+            alarms.on_vital(vital)
+        except Exception as exc:
+            logger.error("Alarm processing error: %s", exc)
+        if not risk_ok:
+            return
+        try:
+            score_vital(vital)
+        except Exception as exc:
+            # Fail safe: a crash in the risk path withdraws the risk and nothing else.
+            publish_status("degraded")
+            logger.error("Prediction suppressed: risk path failed: %s", exc)
+
+    def score_vital(vital: dict) -> None:
+        """Score one sample and publish the risk, or report why it was withheld."""
+        if not recent.add_vital(vital) or not recent.is_full():
+            return
+        sample = recent.median_sample()
+        unusable = outside_model_range(sample)
+        if unusable:
+            # For example a stopped heart. A sepsis risk would be meaningless, or falsely low.
+            publish_status("degraded")
+            logger.warning("Prediction suppressed: outside the model's range: %s", unusable)
+            return
+        if not buffer.add_vital(sample):
+            return
+        result = scorer.score(buffer)
+        if scorer.degraded:
+            # Fail safe: never publish a placeholder risk score as a real prediction.
+            publish_status("degraded")
+            logger.error(
+                "Prediction suppressed: scorer degraded (model unavailable or inference failed)"
+            )
+            return
+        try:
+            prediction_json = prediction_contract.build_prediction(result, vital)
+        except prediction_contract.PredictionContractError as exc:
+            publish_status("degraded")
+            logger.error("Prediction suppressed: %s", exc)
+            return
+        publish_status("ok")
+        mqtt_client.publish(Config.MQTT_TOPIC_PREDICTIONS, prediction_json)
+        alarms.on_risk_score(result["risk_score"], vital)
+        logger.info(
+            "Prediction: risk=%.1f%% (%s) latency=%.1fms",
+            result["risk_score"],
+            result["risk_level"],
+            result["model_latency_ms"],
+        )
 
     # Alarm state first, so alarms from before a restart are back before new vitals arrive.
     mqtt_client.subscribe(Config.MQTT_TOPIC_ALARM_STATE, alarms.on_retained_state)
@@ -275,7 +311,8 @@ def main():
     mqtt_client.subscribe(Config.MQTT_TOPIC_VITALS, on_vital_message)
     # The contract has no "offline" status, so a crash is reported as degraded.
     # timestamp_ms in the will is the service start time, not the time of the crash.
-    mqtt_client.set_last_will(Config.MQTT_TOPIC_STATUS, build_status("degraded"))
+    if predictions_ok:
+        mqtt_client.set_last_will(Config.MQTT_TOPIC_STATUS, build_status("degraded"))
     mqtt_client.on_connected(on_connected)
 
     if not mqtt_client.connect():

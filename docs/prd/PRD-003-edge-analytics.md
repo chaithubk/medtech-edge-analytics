@@ -127,7 +127,7 @@ The service MUST maintain a rolling vitals window (minimum 1 sample, buffer size
 
 The service MUST load `MODEL_PATH` at startup, fail fast if the model file is missing or corrupt, and invoke inference with < 100 ms wall-clock time on the target ARM64 hardware profile.
 
-**Status: Partial.** The model is loaded at startup, but the service does not stop if the file is missing or corrupt. It logs a warning and stays running in degraded mode: predictions are suppressed and `degraded` is published, retained, on `medtech/predictions/status` (`src/__main__.py`). Exiting on a bad model is **Planned**. Latency on ARM64 is not verified (section 4).
+**Status: Partial.** The model is loaded at startup, but the service does not stop if the file is missing or corrupt. It logs an error and keeps running: predictions are suppressed, `degraded` is published, retained, on `medtech/predictions/status`, and the `ANALYTICS_DEGRADED` alarm is raised (`src/__main__.py`). The service will not exit on a bad model, because that would also stop the limit alarms ([ADR-004](../adr/ADR-004-alarms-independent-of-risk-path.md)). Latency on ARM64 is not verified (section 4).
 
 ### FR-004: Prediction Payload Publication
 
