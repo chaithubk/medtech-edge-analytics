@@ -12,20 +12,18 @@ ENV PYTHONDONTWRITEBYTECODE=1
 
 WORKDIR /app
 
-# Install system dependencies
+# mosquitto_sub, for the smoke test
 RUN apt-get update && apt-get install -y \
-    libopenblas-dev \
-    liblapack-dev \
     mosquitto-clients \
     --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
-# Upgrade pip
-RUN pip install --upgrade pip setuptools wheel
-
 # Copy requirements and install Python dependencies
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# setuptools and wheel only build packages, which the running service never does.
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y setuptools wheel
 
 # Copy source code
 COPY src/ src/

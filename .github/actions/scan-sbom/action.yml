@@ -1,0 +1,60 @@
+name: Scan SBOM
+description: >-
+  Check the packages of an SBOM for known vulnerabilities with Grype, including the
+  operating system packages that pip-audit does not see. The counts are a notice on the
+  run. The ones with a fix are in the log, on the summary page and in a report file.
+
+inputs:
+  sbom:
+    required: true
+    description: >
+      Path of the SBOM file, ending in .spdx.json. The report is written next to it, ending
+      in .vulnerabilities.md.
+  fail-on-critical:
+    required: false
+    default: "false"
+    description: Fail when a critical vulnerability has a fix.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Grype
+      id: grype
+      uses: anchore/scan-action/download-grype@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+
+    - name: Scan for known vulnerabilities
+      shell: bash
+      env:
+        GRYPE: ${{ steps.grype.outputs.cmd }}
+        GRYPE_CHECK_FOR_APP_UPDATE: "false"
+        SBOM: ${{ inputs.sbom }}
+        FAIL_ON_CRITICAL: ${{ inputs.fail-on-critical }}
+      run: |
+        set -euo pipefail
+        "$GRYPE" "sbom:${SBOM}" --quiet -o json > "${RUNNER_TEMP}/vulnerabilities.json"
+        # One flaw counts once, and packages built from the same source share a row: a fix in
+        # ImageMagick would otherwise count 13 times.
+        jq '[.matches[] | {id: .vulnerability.id, severity: .vulnerability.severity,
+              fixed: (.vulnerability.fix.state == "fixed"), fixed_in: (.vulnerability.fix.versions | join(", ")),
+              source: (.artifact.upstreams[0].name // .artifact.name), installed: .artifact.version}]' \
+          "${RUNNER_TEMP}/vulnerabilities.json" > "${RUNNER_TEMP}/findings.json"
+        counts="$(jq -r 'def n(s): map(select(.fixed and .severity == s).id) | unique | length;
+          "With a fix: \(n("Critical")) critical, \(n("High")) high, \(n("Medium")) medium. Without a fix: \(map(select(.fixed | not).id) | unique | length)."' \
+          "${RUNNER_TEMP}/findings.json")"
+        echo "::notice title=Vulnerabilities in the image::${counts}"
+        {
+          printf '### Vulnerabilities in the image\n\n%s\n\n' "$counts"
+          jq -r '["Critical", "High", "Medium", "Low", "Negligible", "Unknown"] as $order
+            | map(select(.fixed) | .rank = (.severity as $s | $order | index($s)))
+            | if length == 0 then "No vulnerability has a fix."
+              else "| Severity | Package | Installed | Fixed in | IDs |", "|---|---|---|---|---|",
+                (group_by(.rank, .source, .installed, .fixed_in)[]
+                  | "| \(.[0].severity) | \(.[0].source) | \(.[0].installed) | \(.[0].fixed_in) | \(map(.id) | unique | join(", ")) |")
+              end' "${RUNNER_TEMP}/findings.json"
+        } | tee -a "$GITHUB_STEP_SUMMARY" "${SBOM%.spdx.json}.vulnerabilities.md"
+
+        if [[ "$FAIL_ON_CRITICAL" == 'true' ]] \
+          && jq -e 'any(.[]; .fixed and .severity == "Critical")' "${RUNNER_TEMP}/findings.json" > /dev/null; then
+          echo "::error::A critical vulnerability has a fix. Update the package, then release again."
+          exit 1
+        fi

@@ -11,7 +11,9 @@ inputs:
       "registry:" for a published one. The caller must already be logged in to the registry.
   output:
     required: true
-    description: Path of the SBOM file to write.
+    description: >
+      Path of the SBOM file to write, ending in .spdx.json. A readable package list is
+      written next to it, ending in .packages.txt.
   syft-version:
     required: false
     default: "1.58.0"
@@ -45,7 +47,16 @@ runs:
         IMAGE: ${{ inputs.image }}
         OUTPUT: ${{ inputs.output }}
         SYFT_CHECK_FOR_APP_UPDATE: "false"
-      run: '"${RUNNER_TEMP}/syft" scan "${IMAGE}" -o "spdx-json@2.2=${OUTPUT}"'
+      run: |
+        set -euo pipefail
+        "${RUNNER_TEMP}/syft" scan "${IMAGE}" -o "spdx-json@2.2=${RUNNER_TEMP}/full.spdx.json"
+        # Syft also lists every file of every package, which is 90% of the size. Packages,
+        # versions, licenses and dependencies stay: that is what audits and scanners use.
+        jq 'del(.files)
+          | .packages |= map(del(.packageVerificationCode, .licenseInfoFromFiles) | .filesAnalyzed = false)
+          | .relationships |= map(select([.spdxElementId, .relatedSpdxElement]
+              | any(startswith("SPDXRef-File-")) | not))' \
+          "${RUNNER_TEMP}/full.spdx.json" > "${OUTPUT}"
 
     - name: Check the SBOM
       shell: bash
@@ -59,3 +70,21 @@ runs:
           exit 1
         }
         echo "$(jq '.packages | length' "$OUTPUT") packages listed"
+
+    - name: Write the readable package list
+      shell: bash
+      env:
+        OUTPUT: ${{ inputs.output }}
+      run: |
+        set -euo pipefail
+        # Entries without a package URL are helper programs inside other packages.
+        jq -r 'def pad($width): . + ((" " * ($width - length)) // "");
+          [.packages[]
+            | (.externalRefs // [] | map(select(.referenceType == "purl").referenceLocator) | first) as $purl
+            | select($purl and ($purl | startswith("pkg:oci/") | not))
+            | [.name, .versionInfo, ($purl | capture("^pkg:(?<type>[^/]+)").type),
+               (.licenseDeclared | if . == null or . == "NOASSERTION" then "not stated" else gsub("LicenseRef-"; "") end)]]
+          | [["PACKAGE", "VERSION", "TYPE", "LICENSE"]] + unique
+          | (transpose | map(map(length) | max)) as $width
+          | .[] | "\(.[0] | pad($width[0]))  \(.[1] | pad($width[1]))  \(.[2] | pad($width[2]))  \(.[3])"' \
+          "$OUTPUT" > "${OUTPUT%.spdx.json}.packages.txt"

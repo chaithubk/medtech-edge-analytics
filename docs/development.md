@@ -49,8 +49,14 @@ docker run --rm medtech-edge-analytics
 ## SBOM
 
 Each GitHub release has `medtech-edge-analytics-<version>.spdx.json` attached: an SPDX 2.2 list of every package
-in the image, with the image digest. `.github/actions/generate-sbom` writes it, and CI runs the same
+in the image, with the image digest, for audit tools and scanners. `.packages.txt` is the same list
+for people. `.github/actions/generate-sbom` writes it, and CI runs the same
 action on every pull request (artifact `sbom`).
+
+CI then checks the SBOM for known vulnerabilities with Grype (`.github/actions/scan-sbom`), including
+the Debian packages that pip-audit does not see. A release does the same for the published image.
+The fixes to make are listed on the **Summary** page of the run, and in the artifact `vulnerability-report`
+of a release. It reports only and blocks nothing. To change that, see `vulnerability-report` in `release.yml`.
 
 ## Model Documentation
 
