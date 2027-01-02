@@ -1,0 +1,57 @@
+name: Release notes
+description: >-
+  Write the notes of the next release from the Conventional Commits since the last
+  final release, in Keep a Changelog sections. Fails when there is nothing to release.
+
+inputs:
+  version:
+    required: true
+    description: Tag of the release, for example v2.6.0. It must not exist yet.
+  output:
+    required: true
+    description: Path of the Markdown file to write.
+  details:
+    required: false
+    default: ""
+    description: Markdown to print between the heading and the changes, such as component versions.
+  git-cliff-version:
+    required: false
+    default: "2.14.2"
+    description: git-cliff release to install from PyPI.
+  git-cliff-sha256:
+    required: false
+    default: "603ebf8d12e1f2a5214e0174c15c492bc36895f38784d6818869c09897433174"
+    description: SHA-256 of the manylinux_2_17_x86_64 wheel for that release.
+
+# The caller checks out the repository with fetch-depth 0: the notes need history and tags.
+runs:
+  using: composite
+  steps:
+    - name: Install git-cliff
+      shell: bash
+      env:
+        VERSION: ${{ inputs.git-cliff-version }}
+        SHA256: ${{ inputs.git-cliff-sha256 }}
+      run: |
+        set -euo pipefail
+        echo "git-cliff==${VERSION} --hash=sha256:${SHA256}" > "${RUNNER_TEMP}/git-cliff.txt"
+        python3 -m pip install --quiet --disable-pip-version-check --no-deps --only-binary :all: \
+          --platform manylinux_2_17_x86_64 --require-hashes \
+          --target "${RUNNER_TEMP}/git-cliff" -r "${RUNNER_TEMP}/git-cliff.txt"
+
+    - name: Write the release notes
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        OUTPUT: ${{ inputs.output }}
+        RELEASE_DETAILS: ${{ inputs.details }}
+        CONFIG: ${{ github.action_path }}/cliff.toml
+      run: |
+        set -euo pipefail
+        "${RUNNER_TEMP}/git-cliff/bin/git-cliff" --config "${CONFIG}" \
+          --unreleased --tag "${VERSION}" --output "${OUTPUT}"
+        if ! grep -q '^- .*/commit/' "${OUTPUT}"; then
+          echo "::error::No commits since the last release. Refusing to create an empty release."
+          exit 1
+        fi
+        cat "${OUTPUT}" >> "${GITHUB_STEP_SUMMARY}"
