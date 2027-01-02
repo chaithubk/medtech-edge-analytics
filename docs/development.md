@@ -39,6 +39,15 @@ tools/check_ci.sh --fix
 pytest tests/ -v --cov=src
 ```
 
+### Score parity between Python 3.12 and 3.14
+
+`tests/test_score_parity.py` scores the 100 windows in `tests/fixtures/score_windows.json`
+and compares them with `tests/fixtures/score_expected.json`. CI runs it on Python 3.12 with
+numpy 1.26 (the device) and on 3.14 with numpy 2 (the container image), so the two runtimes
+must give the same score for every window until device-os #135 moves the device to 3.14.
+The stored scores belong to one model: `train-model.yml` rewrites them with every new model,
+and after any other model change run `python scripts/score_windows.py --write`.
+
 ## Docker
 
 ```bash
