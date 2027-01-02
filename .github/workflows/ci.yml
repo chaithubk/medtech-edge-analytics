@@ -55,10 +55,15 @@ jobs:
         run: mypy src --ignore-missing-imports
 
   test:
-    name: Unit tests
+    name: Unit tests (Python ${{ matrix.python-version }})
     needs: lint
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.12 is on the device (scarthgap), 3.14 in the container image.
+        python-version: ["3.12", "3.14"]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,6 +73,7 @@ jobs:
       - name: Set up Python environment
         uses: ./.github/actions/setup-python-env
         with:
+          python-version: ${{ matrix.python-version }}
           requirements: requirements-dev.txt
 
       - name: Cache contract schemas
@@ -126,6 +132,8 @@ jobs:
       - name: Set up Python environment
         uses: ./.github/actions/setup-python-env
         with:
+          # Audit the versions that ship in the container image.
+          python-version: "3.14"
           packages: bandit[toml] pip-audit
 
       - name: Static security analysis (bandit)
