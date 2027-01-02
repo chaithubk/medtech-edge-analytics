@@ -171,6 +171,11 @@ jobs:
           image: docker:medtech-edge-analytics:ci
           output: ${{ runner.temp }}/medtech-edge-analytics-ci.spdx.json
 
+      - name: Scan for known vulnerabilities
+        uses: ./.github/actions/scan-sbom
+        with:
+          sbom: ${{ runner.temp }}/medtech-edge-analytics-ci.spdx.json
+
       - name: Upload the SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

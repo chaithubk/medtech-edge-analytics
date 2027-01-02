@@ -53,6 +53,11 @@ in the image, with the image digest, for audit tools and scanners. `.packages.tx
 for people. `.github/actions/generate-sbom` writes it, and CI runs the same
 action on every pull request (artifact `sbom`).
 
+CI then checks the SBOM for known vulnerabilities with Grype (`.github/actions/scan-sbom`), including
+the Debian packages that pip-audit does not see. A release does the same for the published image.
+The fixes to make are listed on the **Summary** page of the run, and in the artifact `vulnerability-report`
+of a release. It reports only and blocks nothing. To change that, see `vulnerability-report` in `release.yml`.
+
 ## Model Documentation
 
 Detailed model-card and artifact guidance is available in `models/README.md`.
