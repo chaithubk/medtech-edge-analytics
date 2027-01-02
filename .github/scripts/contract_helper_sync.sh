@@ -16,10 +16,15 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 fetch_file() { # <path in contract repo> <output file>
-  gh api -H "Accept: application/vnd.github.raw" "repos/${repo}/contents/$1?ref=${tag}" > "$2" 2>/dev/null
+  gh api -H "Accept: application/vnd.github.raw" "repos/${repo}/contents/$1?ref=${tag}" > "$2" 2> "$tmp/error"
 }
 
 if ! fetch_file helpers/python/contract_compat.py "$tmp/helper.py"; then
+  # Only a missing file means "nothing to sync". Any other API error must not pass.
+  if ! grep -q "HTTP 404" "$tmp/error"; then
+    echo "::error::Could not read ${repo}@${tag}: $(cat "$tmp/error")"
+    exit 1
+  fi
   echo "No helpers/ at ${tag}; skipping helper ${mode}."
   exit 0
 fi

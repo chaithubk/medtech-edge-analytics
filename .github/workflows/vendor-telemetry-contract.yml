@@ -34,9 +34,12 @@ jobs:
       contents: write      # push the update branch
       pull-requests: write # open or edit the update PR
     steps:
-      # Credentials stay on the checkout: this job pushes the update branch.
+      # Credentials stay on the checkout: this job pushes the update branch. A push with
+      # GITHUB_TOKEN starts no CI, which would leave an open update PR without CI Status.
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.CD_PAT || secrets.GITHUB_TOKEN }}
 
       - name: Set up Python environment
         uses: ./.github/actions/setup-python-env
@@ -46,18 +49,20 @@ jobs:
       - name: Resolve target tag and commit SHA
         id: tag
         env:
-          INPUT_TAG: ${{ inputs.tag || github.event.inputs.tag || github.event.client_payload.tag }}
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           TAG="${INPUT_TAG}"
           if [ -z "${TAG}" ]; then
-            TAG=$(python3 scripts/contract_ci/resolve_latest_tag.py)
+            TAG=$(gh api "repos/chaithubk/medtech-telemetry-contract/tags?per_page=100" \
+              --jq '.[].name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
           fi
-          if [ -z "${TAG}" ]; then
-            echo "::error::Could not resolve a target tag."
+          if ! grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "${TAG}"; then
+            echo "::error::Could not resolve a SemVer target tag (got '${TAG}')."
             exit 1
           fi
           # Resolve the exact commit SHA for the tag (immutable reference).
-          COMMIT=$(python3 scripts/contract_ci/resolve_commit_sha.py --tag "${TAG}")
+          COMMIT=$(gh api "repos/chaithubk/medtech-telemetry-contract/commits/${TAG}" --jq .sha)
           if [ -z "${COMMIT}" ]; then
             echo "::error::Could not resolve commit SHA for tag ${TAG}."
             exit 1
