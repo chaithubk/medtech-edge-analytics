@@ -310,7 +310,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-sbom
-          path: ${{ runner.temp }}/${{ github.event.repository.name }}-${{ needs.plan.outputs.new_version }}.spdx.json
+          path: ${{ runner.temp }}/${{ github.event.repository.name }}-${{ needs.plan.outputs.new_version }}.*
           retention-days: 30
           if-no-files-found: error
 
@@ -370,7 +370,7 @@ jobs:
           if [[ "$PRERELEASE" == 'true' ]]; then
             prerelease_flag+=(--prerelease)
           else
-            assets+=("$SBOM_FILE")
+            assets+=("$SBOM_FILE" "${SBOM_FILE%.spdx.json}.packages.txt")
           fi
 
           gh release create "$NEW_VERSION" \

@@ -11,7 +11,9 @@ inputs:
       "registry:" for a published one. The caller must already be logged in to the registry.
   output:
     required: true
-    description: Path of the SBOM file to write.
+    description: >
+      Path of the SBOM file to write, ending in .spdx.json. A readable package list is
+      written next to it, ending in .packages.txt.
   syft-version:
     required: false
     default: "1.58.0"
@@ -68,3 +70,21 @@ runs:
           exit 1
         }
         echo "$(jq '.packages | length' "$OUTPUT") packages listed"
+
+    - name: Write the readable package list
+      shell: bash
+      env:
+        OUTPUT: ${{ inputs.output }}
+      run: |
+        set -euo pipefail
+        # Entries without a package URL are helper programs inside other packages.
+        jq -r 'def pad($width): . + ((" " * ($width - length)) // "");
+          [.packages[]
+            | (.externalRefs // [] | map(select(.referenceType == "purl").referenceLocator) | first) as $purl
+            | select($purl and ($purl | startswith("pkg:oci/") | not))
+            | [.name, .versionInfo, ($purl | capture("^pkg:(?<type>[^/]+)").type),
+               (.licenseDeclared | if . == null or . == "NOASSERTION" then "not stated" else gsub("LicenseRef-"; "") end)]]
+          | [["PACKAGE", "VERSION", "TYPE", "LICENSE"]] + unique
+          | (transpose | map(map(length) | max)) as $width
+          | .[] | "\(.[0] | pad($width[0]))  \(.[1] | pad($width[1]))  \(.[2] | pad($width[2]))  \(.[3])"' \
+          "$OUTPUT" > "${OUTPUT%.spdx.json}.packages.txt"
