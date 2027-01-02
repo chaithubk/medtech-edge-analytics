@@ -34,9 +34,12 @@ jobs:
       contents: write      # push the update branch
       pull-requests: write # open or edit the update PR
     steps:
-      # Credentials stay on the checkout: this job pushes the update branch.
+      # Credentials stay on the checkout: this job pushes the update branch. A push with
+      # GITHUB_TOKEN starts no CI, which would leave an open update PR without CI Status.
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.CD_PAT || secrets.GITHUB_TOKEN }}
 
       - name: Set up Python environment
         uses: ./.github/actions/setup-python-env
